@@ -100,8 +100,8 @@ fun DrawScope.drawLiquidGlass(
         s.setFloatUniform("refraction", refractionPx)
         s.setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
         // Light from the top left, swinging round as the phone tilts.
-        val lx = -0.55f - tilt.x * 1.2f
-        val ly = -0.85f - tilt.y * 1.2f
+        val lx = -0.55f - tilt.x * 1.8f
+        val ly = -0.85f - tilt.y * 1.8f
         val len = kotlin.math.sqrt(lx * lx + ly * ly).coerceAtLeast(0.001f)
         s.setFloatUniform("light", lx / len, ly / len)
         drawRect(ShaderBrush(s))

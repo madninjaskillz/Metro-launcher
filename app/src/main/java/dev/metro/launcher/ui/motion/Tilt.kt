@@ -56,8 +56,8 @@ class TiltSensor(private val context: Context) : SensorEventListener {
         fy += (y - fy) * 0.15f
         bx += (x - bx) * 0.004f
         by += (y - by) * 0.004f
-        // About 25 degrees of tilt takes the glow all the way to a corner.
-        tilt.value = Offset(((bx - fx) / 4f).coerceIn(-1f, 1f), ((fy - by) / 4f).coerceIn(-1f, 1f))
+        // About 18 degrees of tilt takes the glow all the way to a corner.
+        tilt.value = Offset(((bx - fx) / 3f).coerceIn(-1f, 1f), ((fy - by) / 3f).coerceIn(-1f, 1f))
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -67,8 +67,8 @@ class TiltSensor(private val context: Context) : SensorEventListener {
  * A soft white glow towards the side the light falls on: it sits in the middle when the phone is
  * held normally and slides into a corner as it tilts.
  */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTiltGlow(tilt: Offset, strength: Float = 0.16f) {
-    val c = Offset(size.width / 2f - tilt.x * size.width * 0.75f, size.height / 2f - tilt.y * size.height * 0.75f)
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTiltGlow(tilt: Offset, strength: Float = 0.26f) {
+    val c = Offset(size.width / 2f - tilt.x * size.width * 0.9f, size.height / 2f - tilt.y * size.height * 0.9f)
     val r = maxOf(size.width, size.height) * 0.85f
     drawRect(
         androidx.compose.ui.graphics.Brush.radialGradient(

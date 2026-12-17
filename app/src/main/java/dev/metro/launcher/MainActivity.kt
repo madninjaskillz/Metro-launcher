@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
                         if (abs(t.x - last.x) < 0.01f && abs(t.y - last.y) < 0.01f) return@collect
                         last = t
                         val token = window.decorView.windowToken ?: return@collect
-                        runCatching { wm.setWallpaperOffsets(token, 0.5f - t.x * 0.05f, 0.5f - t.y * 0.05f) }
+                        runCatching { wm.setWallpaperOffsets(token, 0.5f - t.x * 0.1f, 0.5f - t.y * 0.1f) }
                     }
                 }
                 CompositionLocalProvider(

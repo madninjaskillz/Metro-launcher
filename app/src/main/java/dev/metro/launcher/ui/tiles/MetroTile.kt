@@ -492,7 +492,7 @@ fun Modifier.colorSquare(base: Color, maxCorner: Dp = 12.dp): Modifier {
     val tilt = LocalTilt.current
     val glow = Modifier.drawWithContent {
         drawContent()
-        if (look.tiltGlow) tilt?.let { drawTiltGlow(it.value, 0.2f) }
+        if (look.tiltGlow) tilt?.let { drawTiltGlow(it.value, 0.3f) }
     }
     if (!look.glass) return this.clip(shape).background(palette.tileColor(base)).then(glow)
     val tint = look.glassTint.coerceIn(0.25f, 0.85f)
