@@ -206,6 +206,8 @@ fun SettingsPane(
             SliderRow("icon size on tiles", "${(settings.tileIconScale * 100).roundToInt()}%", settings.tileIconScale, 0.6f..1.5f) { v ->
                 onChange { it.copy(tileIconScale = v) }
             }
+            Toggle("glow that moves as you tilt the phone", settings.tiltGlow) { v -> onChange { it.copy(tiltGlow = v) } }
+            Toggle("wallpaper parallax when you tilt", settings.parallax) { v -> onChange { it.copy(parallax = v) } }
             Toggle("show names on tiles", settings.showTileLabels) { v -> onChange { it.copy(showTileLabels = v) } }
             Toggle("use apps' own colourful icons", settings.coloredIcons) { v -> onChange { it.copy(coloredIcons = v) } }
             Caption("To change one tile's colour, name or size, press and hold it, then tap the pencil.")

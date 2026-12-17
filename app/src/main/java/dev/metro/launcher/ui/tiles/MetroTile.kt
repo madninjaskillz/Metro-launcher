@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import dev.metro.launcher.ui.motion.drawTiltGlow
+import dev.metro.launcher.ui.motion.LocalTilt
+import androidx.compose.ui.draw.drawWithContent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import dev.metro.launcher.data.RecentPhotos
@@ -154,6 +157,7 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
         onDispose { if (shownKey != null) LiveTileHub.shown.remove(tile.key, shownKey) }
     }
 
+    val tilt = LocalTilt.current
     val base = tile.color ?: tileColorFor(tile.app, look.colorsFromIcons, palette.accent)
     val background = palette.tileColor(base)
     val shape = if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape
@@ -165,7 +169,11 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
             }
             .clip(shape)
             .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(background))
-            .clipToBounds(),
+            .clipToBounds()
+            .drawWithContent {
+                drawContent()
+                if (look.tiltGlow) tilt?.let { drawTiltGlow(it.value) }
+            },
     ) {
         if ((shown == 0 || item == null) && showsPhotos) {
             PhotoFace(tile, photos, animate)
@@ -341,6 +349,7 @@ private fun Modifier.glass(color: Color, tint: Float): Modifier {
     // One shader per tile, rebuilt only when the backdrop picture changes.
     val liquid = remember(backdrop, look.liquidGlass) { if (look.liquidGlass) liquidShaderFor(backdrop) else null }
     val root = LocalView.current.rootView
+    val tiltState = LocalTilt.current
     // Read only while drawing, so scrolling redraws the tile without recomposing it.
     val origin = remember { mutableStateOf(Offset.Zero) }
     return this
@@ -356,7 +365,7 @@ private fun Modifier.glass(color: Color, tint: Float): Modifier {
                     (img.width - ww / scale) / 2f + origin.value.x / scale,
                     (img.height - wh / scale) / 2f + origin.value.y / scale,
                 )
-                val drawn = drawLiquidGlass(liquid, at, 1f / scale, corner, color.copy(alpha = tint), 18.dp.toPx())
+                val drawn = drawLiquidGlass(liquid, at, 1f / scale, corner, color.copy(alpha = tint), 18.dp.toPx(), tiltState?.value ?: Offset.Zero)
                 if (drawn) return@drawBehind
             }
             if (img != null && ww > 0f && wh > 0f) {
@@ -474,7 +483,12 @@ fun Modifier.colorSquare(base: Color, maxCorner: Dp = 12.dp): Modifier {
     val look = LocalLook.current
     val corner = minOf(look.tileCorner, maxCorner)
     val shape = if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape
-    if (!look.glass) return this.clip(shape).background(palette.tileColor(base))
+    val tilt = LocalTilt.current
+    val glow = Modifier.drawWithContent {
+        drawContent()
+        if (look.tiltGlow) tilt?.let { drawTiltGlow(it.value, 0.2f) }
+    }
+    if (!look.glass) return this.clip(shape).background(palette.tileColor(base)).then(glow)
     val tint = look.glassTint.coerceIn(0.25f, 0.85f)
     return this
         .clip(shape)
@@ -484,4 +498,5 @@ fun Modifier.colorSquare(base: Color, maxCorner: Dp = 12.dp): Modifier {
             else drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.6f))
         }
         .then(if (look.liquidGlass) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), shape))
+        .then(glow)
 }

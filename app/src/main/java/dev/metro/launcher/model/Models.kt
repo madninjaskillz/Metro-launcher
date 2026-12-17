@@ -159,6 +159,10 @@ data class LauncherSettings(
     val tileIconScale: Float = 1f,
     /** How much the wallpaper is darkened behind the app list on a phone (or cover screen). */
     val appListDim: Float = 0.75f,
+    /** A soft glow on tiles that slides corner to corner as the phone tilts. */
+    val tiltGlow: Boolean = true,
+    /** The wallpaper shifts very slightly against the tiles as the phone tilts. */
+    val parallax: Boolean = true,
     /** Package of the icon pack used for tile icons, or null for the apps' own icons. */
     val iconPack: String? = null,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */

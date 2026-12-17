@@ -30,6 +30,7 @@ uniform float invScale;
 uniform float radius;
 uniform float refraction;
 uniform half4 tint;
+uniform float2 light;
 
 float sdRound(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -54,8 +55,8 @@ half4 main(float2 xy) {
     half b = img.eval(at + bend * invScale * 0.64).b;
     half3 col = mix(half3(r, g, b), tint.rgb, tint.a);
     // Light from the top left, with a softer bounce on the opposite rim.
-    float key = pow(max(dot(n, normalize(float2(-0.55, -0.85))), 0.0), 3.0) * e * 0.55;
-    float fill = pow(max(dot(n, normalize(float2(0.6, 0.8))), 0.0), 5.0) * e * 0.22;
+    float key = pow(max(dot(n, light), 0.0), 3.0) * e * 0.55;
+    float fill = pow(max(dot(n, -light), 0.0), 5.0) * e * 0.22;
     float sheen = (1.0 - smoothstep(0.0, size.y * 0.55, xy.y)) * 0.08;
     col += half3(key + fill + sheen);
     return half4(col, 1.0);
@@ -87,6 +88,7 @@ fun DrawScope.drawLiquidGlass(
     radiusPx: Float,
     tint: Color,
     refractionPx: Float,
+    tilt: Offset = Offset.Zero,
 ): Boolean {
     if (shader == null || Build.VERSION.SDK_INT < 33) return false
     return runCatching {
@@ -97,6 +99,11 @@ fun DrawScope.drawLiquidGlass(
         s.setFloatUniform("radius", radiusPx.coerceAtMost(minOf(size.width, size.height) / 2f))
         s.setFloatUniform("refraction", refractionPx)
         s.setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
+        // Light from the top left, swinging round as the phone tilts.
+        val lx = -0.55f - tilt.x * 1.2f
+        val ly = -0.85f - tilt.y * 1.2f
+        val len = kotlin.math.sqrt(lx * lx + ly * ly).coerceAtLeast(0.001f)
+        s.setFloatUniform("light", lx / len, ly / len)
         drawRect(ShaderBrush(s))
         true
     }.getOrDefault(false)

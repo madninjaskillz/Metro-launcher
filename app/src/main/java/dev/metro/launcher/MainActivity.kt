@@ -1,6 +1,9 @@
 package dev.metro.launcher
 
 import android.app.WallpaperManager
+import kotlin.math.abs
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.snapshotFlow
 import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -45,6 +48,8 @@ import dev.metro.launcher.ui.settings.PermissionTarget
 import dev.metro.launcher.ui.theme.MetroTheme
 import dev.metro.launcher.ui.tiles.LocalTileAnimations
 import dev.metro.launcher.ui.tiles.LocalTileEntrance
+import dev.metro.launcher.ui.motion.LocalTilt
+import dev.metro.launcher.ui.motion.TiltSensor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
@@ -123,7 +128,29 @@ class MainActivity : ComponentActivity() {
             }
             MetroTheme(ui.settings) {
                 val entrance by vm.entrance.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalTileAnimations provides ui.settings.liveTiles, LocalTileEntrance provides entrance) {
+                val wantsTilt = ui.settings.tiltGlow || ui.settings.parallax
+                LaunchedEffect(wantsTilt) { if (wantsTilt) tiltSensor.start() else tiltSensor.stop() }
+                // Parallax: nudge the wallpaper against the tilt. It only moves if the wallpaper is
+                // wider or taller than the screen; the tiles' counter-drift gives depth either way.
+                LaunchedEffect(ui.settings.parallax, ui.settings.showWallpaper) {
+                    val wm = WallpaperManager.getInstance(this@MainActivity)
+                    if (!ui.settings.parallax || !ui.settings.showWallpaper) {
+                        window.decorView.windowToken?.let { runCatching { wm.setWallpaperOffsets(it, 0.5f, 0.5f) } }
+                        return@LaunchedEffect
+                    }
+                    var last = Offset(Float.NaN, Float.NaN)
+                    snapshotFlow { tiltSensor.tilt.value }.collect { t ->
+                        if (abs(t.x - last.x) < 0.01f && abs(t.y - last.y) < 0.01f) return@collect
+                        last = t
+                        val token = window.decorView.windowToken ?: return@collect
+                        runCatching { wm.setWallpaperOffsets(token, 0.5f - t.x * 0.05f, 0.5f - t.y * 0.05f) }
+                    }
+                }
+                CompositionLocalProvider(
+                    LocalTileAnimations provides ui.settings.liveTiles,
+                    LocalTileEntrance provides entrance,
+                    LocalTilt provides if (wantsTilt) tiltSensor.tilt else null,
+                ) {
                     LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
                 }
             }
@@ -247,13 +274,17 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { RecentPhotos.refresh(this@MainActivity) }
     }
 
+    private val tiltSensor by lazy { TiltSensor(this) }
+
     override fun onPause() {
         super.onPause()
+        tiltSensor.stop()
         AppLauncher.homeTransition = null
     }
 
     override fun onResume() {
         super.onResume()
+        LauncherStore.settings.value.let { if (it.tiltGlow || it.parallax) tiltSensor.start() }
         vm.playEntrance()
         // While home is in front, apps opened from it get the shrink-into-start animation: towards
         // the taskbar's start button at the bottom left when the bar is showing, else bottom centre.

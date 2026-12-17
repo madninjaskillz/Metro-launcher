@@ -596,9 +596,18 @@ fun StartScreen(
     onGridMeasured: ((Int, Int) -> Unit)? = null,
 ) {
     val palette = LocalMetro.current
+    val tilt = dev.metro.launcher.ui.motion.LocalTilt.current
+    val parallax = dev.metro.launcher.ui.theme.LocalLook.current.parallax
     Column(
         Modifier
             .fillMaxSize()
+            // Parallax: the tiles drift a few dp with the tilt while the wallpaper drifts the other way.
+            .graphicsLayer {
+                if (parallax && tilt != null) {
+                    translationX = tilt.value.x * 4.dp.toPx()
+                    translationY = tilt.value.y * 4.dp.toPx()
+                }
+            }
             .pointerInput(ui.editingKey) {
                 if (ui.editingKey != null) detectTapGestures { callbacks.onExitEdit() }
             }
