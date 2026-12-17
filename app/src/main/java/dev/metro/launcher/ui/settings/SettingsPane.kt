@@ -164,7 +164,7 @@ fun SettingsPane(
                 )
                 Text(
                     "Hold the start button to shrink the bar to just the start button; hold it again to bring the bar back. " +
-                        "The bar fades to 20% while you use the app underneath, and comes back when you touch it.",
+                        "The bar fades to 20% while you use the app underneath, and a tap brings it back without pressing anything.",
                     style = MetroType.caption, color = palette.subtle,
                 )
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }

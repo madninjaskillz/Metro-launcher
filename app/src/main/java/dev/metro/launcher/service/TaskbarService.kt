@@ -260,7 +260,12 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         // because only a Window can ask the system to blur what is behind it.
         val d = OutsideTouchDialog(
             themed,
-            onInside = { setFaded(false) },
+            // A tap on the faded bar only wakes it up; it doesn't press whatever is under the finger.
+            onInside = {
+                val wasFaded = faded.value
+                setFaded(false)
+                wasFaded
+            },
             onOutside = {
                 // Using the app underneath: fade the bar right down so it barely covers anything.
                 setFaded(true)
@@ -464,11 +469,20 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 /** A dialog that reports taps outside its window, so the expanded taskbar can fold away. */
 private class OutsideTouchDialog(
     context: android.content.Context,
-    private val onInside: () -> Unit,
+    /** Called on each touch-down inside; returning true swallows that whole gesture. */
+    private val onInside: () -> Boolean,
     private val onOutside: () -> Unit,
 ) : ComponentDialog(context) {
+    private var swallowing = false
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) onInside()
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) swallowing = onInside()
+        if (swallowing) {
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                swallowing = false
+            }
+            return true
+        }
         return super.dispatchTouchEvent(ev)
     }
 
