@@ -63,16 +63,20 @@ object AppCatalog {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val metrics = context.resources.displayMetrics
         val iconPx = (64 * metrics.density).toInt()
+        val pack = LauncherStore.settings.value.iconPack?.let { IconPacks.load(context, it) }
         return launcherApps.getActivityList(null, Process.myUserHandle())
             .filter { it.componentName.packageName != context.packageName }
             .map { info ->
                 val drawable = info.getIcon(metrics.densityDpi)
+                val full = drawable.toBitmap(iconPx, iconPx)
                 AppEntry(
                     key = info.componentName.flattenToString(),
                     packageName = info.componentName.packageName,
                     label = info.label?.toString().orEmpty().ifBlank { info.componentName.packageName },
-                    icon = drawable.toBitmap(iconPx, iconPx).asImageBitmap(),
+                    icon = full.asImageBitmap(),
                     mono = renderMonochrome(drawable, iconPx)?.asImageBitmap(),
+                    iconColor = mainColor(full)?.let { androidx.compose.ui.graphics.Color(it) },
+                    packIcon = pack?.icon(info.componentName, iconPx)?.asImageBitmap(),
                 )
             }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
@@ -92,5 +96,43 @@ object AppCatalog {
             draw(canvas)
         }
         return bmp
+    }
+
+    /**
+     * The icon's main colour: the most common strongly coloured hue, weighted by how vivid each
+     * pixel is, then kept dark enough that white text stays readable on it. Null for grey icons.
+     */
+    fun mainColor(bmp: Bitmap): Int? {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.copy(Bitmap.Config.ARGB_8888, false).getPixels(px, 0, w, 0, 0, w, h)
+        val buckets = 24
+        val weight = FloatArray(buckets)
+        val sumR = FloatArray(buckets)
+        val sumG = FloatArray(buckets)
+        val sumB = FloatArray(buckets)
+        val hsv = FloatArray(3)
+        for (c in px) {
+            if ((c ushr 24) < 200) continue
+            android.graphics.Color.colorToHSV(c, hsv)
+            if (hsv[1] < 0.3f || hsv[2] < 0.25f) continue
+            val b = ((hsv[0] / 360f) * buckets).toInt().coerceIn(0, buckets - 1)
+            val wt = hsv[1] * hsv[2]
+            weight[b] += wt
+            sumR[b] += ((c shr 16) and 0xFF) * wt
+            sumG[b] += ((c shr 8) and 0xFF) * wt
+            sumB[b] += (c and 0xFF) * wt
+        }
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return null
+        // Ignore a few stray coloured pixels in an otherwise grey icon.
+        if (weight[best] < px.size * 0.03f) return null
+        val avg = android.graphics.Color.rgb(
+            (sumR[best] / weight[best]).toInt(), (sumG[best] / weight[best]).toInt(), (sumB[best] / weight[best]).toInt(),
+        )
+        android.graphics.Color.colorToHSV(avg, hsv)
+        hsv[1] = hsv[1].coerceAtLeast(0.55f)
+        hsv[2] = hsv[2].coerceIn(0.45f, 0.78f)
+        return android.graphics.Color.HSVToColor(hsv)
     }
 }

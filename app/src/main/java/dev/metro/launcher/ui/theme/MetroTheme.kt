@@ -86,6 +86,7 @@ data class MetroLook(
     val glassTint: Float = 0.35f,
     val photoTile: Boolean = true,
     val liquidGlass: Boolean = true,
+    val colorsFromIcons: Boolean = false,
 )
 
 val LocalLook = staticCompositionLocalOf { MetroLook() }
@@ -102,6 +103,7 @@ fun lookFrom(s: LauncherSettings) = MetroLook(
     glassTint = s.glassTint,
     photoTile = s.photoTile,
     liquidGlass = s.glassStyle == 1,
+    colorsFromIcons = s.tileColorsFromIcons,
 )
 
 fun accentFor(s: LauncherSettings): Color = s.customAccent?.let { Color(it.toInt()) } ?: accentAt(s.accentIndex)

@@ -188,6 +188,21 @@ fun SettingsPane(
                         "wallpaper. Live wallpapers show through glass tinted but not frosted.",
                 )
             }
+            Choice("tile colours", listOf("accent", "from app icons"), if (settings.tileColorsFromIcons) 1 else 0) { i ->
+                onChange { it.copy(tileColorsFromIcons = i == 1) }
+            }
+            val packs by dev.metro.launcher.data.IconPacks.installed.collectAsState()
+            Label("icon pack")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("apps' own", selected = settings.iconPack == null, onClick = { onChange { it.copy(iconPack = null) } })
+                packs.forEach { pack ->
+                    Chip(pack.label, selected = settings.iconPack == pack.packageName, onClick = { onChange { it.copy(iconPack = pack.packageName) } })
+                }
+            }
+            Caption(
+                if (packs.isEmpty()) "Install an icon pack from the Play Store (search for Metro or Windows Phone style packs) and it will show up here."
+                else "Apps the pack doesn't cover keep their own icons.",
+            )
             Toggle("show names on tiles", settings.showTileLabels) { v -> onChange { it.copy(showTileLabels = v) } }
             Toggle("use apps' own colourful icons", settings.coloredIcons) { v -> onChange { it.copy(coloredIcons = v) } }
             Caption("To change one tile's colour, name or size, press and hold it, then tap the pencil.")

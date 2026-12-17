@@ -12,6 +12,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.GlassBackdrop
 import dev.metro.launcher.data.RecentPhotos
+import dev.metro.launcher.data.IconPacks
+import dev.metro.launcher.data.AppCatalog
 import dev.metro.launcher.ui.settings.WallpaperSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -103,6 +105,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(ui.settings.tileGlass, ui.settings.glassFrost) {
                 if (ui.settings.tileGlass) withContext(Dispatchers.IO) { runCatching { GlassBackdrop.refresh(this@MainActivity, ui.settings.glassFrost) } }
             }
+            // A new icon pack means reloading every app's icons.
+            LaunchedEffect(ui.settings.iconPack) { AppCatalog.refresh(applicationContext) }
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) vm.importFrom(uri)
             }
@@ -265,6 +269,7 @@ class MainActivity : ComponentActivity() {
         }
         vm.refreshPermissions()
         lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { IconPacks.refreshInstalled(this@MainActivity) } }
         // The wallpaper may have been changed elsewhere; drop the glass copy if so.
         if (LauncherStore.settings.value.tileGlass) {
             lifecycleScope.launch(Dispatchers.IO) { runCatching { GlassBackdrop.refresh(this@MainActivity, LauncherStore.settings.value.glassFrost) } }

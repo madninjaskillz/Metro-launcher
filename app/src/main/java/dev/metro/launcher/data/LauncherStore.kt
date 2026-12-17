@@ -109,6 +109,8 @@ object LauncherStore {
         put("tileOpacity", s.tileOpacity.toDouble())
         put("tileGlass", s.tileGlass)
         put("glassStyle", s.glassStyle)
+        put("tileColorsFromIcons", s.tileColorsFromIcons)
+        s.iconPack?.let { put("iconPack", it) }
         put("photoTile", s.photoTile)
         put("glassTint", s.glassTint.toDouble())
         put("glassFrost", s.glassFrost.toDouble())
@@ -157,6 +159,8 @@ object LauncherStore {
             tileOpacity = f("tileOpacity", d.tileOpacity),
             tileGlass = o.optBoolean("tileGlass", d.tileGlass),
             glassStyle = o.optInt("glassStyle", d.glassStyle),
+            tileColorsFromIcons = o.optBoolean("tileColorsFromIcons", d.tileColorsFromIcons),
+            iconPack = o.optString("iconPack", "").ifBlank { null },
             photoTile = o.optBoolean("photoTile", d.photoTile),
             glassTint = f("glassTint", d.glassTint),
             glassFrost = f("glassFrost", d.glassFrost),

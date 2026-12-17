@@ -25,6 +25,10 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   show; with nothing from the past week it shows your latest photos. Needs photo access, under
   settings → system, which also says how many photos it found.
 - **Launch animation.** Opening an app shrinks the home screen down into the start button.
+- **Icon colours and icon packs.** Settings → start → tile colours → *from app icons* colours each
+  tile with its icon's main colour. Any installed icon pack in the common launcher format (ADW, Nova,
+  Apex) can supply the tile icons, such as a Metro-style pack from the Play Store. Metro bundles no
+  third-party icons.
 - **Glass tiles.** Settings → start → glass tiles gives every tile a tinted glass look with an
   adjustable tint and frost. The frost blurs the wallpaper photo behind each tile. Android doesn't
   let apps read the wallpaper, so frosting works with a photo picked in Metro; live wallpapers show

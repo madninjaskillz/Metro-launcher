@@ -156,7 +156,7 @@ private fun TaskCard(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .background(palette.tileColor(app.tileColor ?: palette.accent))
+                .background(palette.tileColor(dev.metro.launcher.model.tileColorFor(app, dev.metro.launcher.ui.theme.LocalLook.current.colorsFromIcons, palette.accent)))
                 .combinedClickable(onClick = { onOpen(app) }, onLongClick = { onOpenSideBySide(app) }),
             contentAlignment = Alignment.Center,
         ) {

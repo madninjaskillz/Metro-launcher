@@ -71,6 +71,7 @@ import dev.metro.launcher.model.AppEntry
 import dev.metro.launcher.model.LiveItem
 import dev.metro.launcher.model.TileModel
 import dev.metro.launcher.model.TileSize
+import dev.metro.launcher.model.tileColorFor
 import dev.metro.launcher.ui.theme.LocalLook
 import dev.metro.launcher.ui.theme.liquidShaderFor
 import dev.metro.launcher.ui.theme.drawLiquidRim
@@ -153,7 +154,7 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
         onDispose { if (shownKey != null) LiveTileHub.shown.remove(tile.key, shownKey) }
     }
 
-    val base = tile.color ?: tile.app?.tileColor ?: palette.accent
+    val base = tile.color ?: tileColorFor(tile.app, look.colorsFromIcons, palette.accent)
     val background = palette.tileColor(base)
     val shape = if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape
     Box(
@@ -178,7 +179,8 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
 
 @Composable
 fun AppGlyph(app: AppEntry?, size: Dp, modifier: Modifier = Modifier) {
-    val bitmap = if (LocalLook.current.coloredIcons) app?.icon ?: app?.mono else app?.mono ?: app?.icon
+    // An icon pack's icon wins; otherwise the white themed glyph, or the app's own colourful icon.
+    val bitmap = app?.packIcon ?: if (LocalLook.current.coloredIcons) app?.icon ?: app?.mono else app?.mono ?: app?.icon
     when {
         bitmap != null -> Image(
             bitmap = bitmap,

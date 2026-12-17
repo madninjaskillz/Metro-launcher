@@ -60,7 +60,15 @@ data class AppEntry(
     /** The app's themed (Android 13+) glyph drawn white, which suits flat tiles best. Null if the app has none. */
     val mono: ImageBitmap? = null,
     val tileColor: Color? = null,
+    /** The main colour of the app's icon, made dark enough for white text. Null for grey icons. */
+    val iconColor: Color? = null,
+    /** The icon from the chosen icon pack, if it has one for this app. */
+    val packIcon: ImageBitmap? = null,
 )
+
+/** The colour a tile or icon square for [app] gets when it has no colour of its own. */
+fun tileColorFor(app: AppEntry?, fromIcons: Boolean, accent: Color): Color =
+    app?.tileColor ?: (if (fromIcons) app?.iconColor else null) ?: accent
 
 /**
  * A pinned tile. [color] (ARGB) and [label] override the defaults when set.
@@ -145,6 +153,10 @@ data class LauncherSettings(
     val glassFrost: Float = 0.6f,
     /** 0 frosted glass, 1 liquid glass (bends the picture at the edges, with highlights). */
     val glassStyle: Int = 1,
+    /** Tiles without their own colour take the main colour of the app's icon instead of the accent. */
+    val tileColorsFromIcons: Boolean = false,
+    /** Package of the icon pack used for tile icons, or null for the apps' own icons. */
+    val iconPack: String? = null,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */
     val coverMirrorsInner: Boolean = true,
     /** Last tile grid seen on the big screen: its column count and width, used by [coverMirrorsInner]. */

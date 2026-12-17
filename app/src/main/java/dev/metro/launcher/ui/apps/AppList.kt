@@ -147,7 +147,7 @@ fun AppList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (look.appListIcons) {
-                    Box(Modifier.size(48.dp).background(palette.tileColor(app.tileColor ?: palette.accent)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).background(palette.tileColor(dev.metro.launcher.model.tileColorFor(app, look.colorsFromIcons, palette.accent))), contentAlignment = Alignment.Center) {
                         AppGlyph(app, 30.dp)
                     }
                     Spacer(Modifier.size(12.dp))
