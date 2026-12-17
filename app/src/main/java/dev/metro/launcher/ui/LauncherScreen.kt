@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import dev.metro.launcher.ui.tiles.LocalTileColors
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableFloatStateOf
@@ -190,6 +191,10 @@ fun LauncherScreen(
     val bars = WindowInsets.systemBars.asPaddingValues()
 
     BackHandler(enabled = ui.editingKey != null) { callbacks.onExitEdit() }
+    val tileColors = remember(ui.tiles) {
+        ui.tiles.flatMap { listOf(it) + it.children.orEmpty() }.mapNotNull { t -> t.color?.let { t.key to it } }.toMap()
+    }
+    CompositionLocalProvider(LocalTileColors provides tileColors) {
 
     BoxWithConstraints(
         modifier
@@ -311,6 +316,7 @@ fun LauncherScreen(
             BackHandler { callbacks.onDismissImport() }
             ImportDialog(preview, ui.apps + ui.hiddenApps, callbacks.onApplyImport, callbacks.onDismissImport)
         }
+    }
     }
 }
 

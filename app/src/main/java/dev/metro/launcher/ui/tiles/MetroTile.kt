@@ -447,3 +447,22 @@ private fun PhotoFace(tile: TileModel, photos: List<Uri>, animate: Boolean) {
         }
     }
 }
+
+/** Colours of tiles given their own colour, by app key, so the app list can match them. */
+val LocalTileColors = staticCompositionLocalOf<Map<String, Color>> { emptyMap() }
+
+/**
+ * A small square in the same style as the tiles (colour, corners, glass), for the app list and
+ * other places that show an app's icon on its tile colour.
+ */
+@Composable
+fun Modifier.tileSquare(app: AppEntry, maxCorner: Dp = 12.dp): Modifier {
+    val palette = LocalMetro.current
+    val look = LocalLook.current
+    val base = LocalTileColors.current[app.key] ?: tileColorFor(app, look.colorsFromIcons, palette.accent)
+    val corner = minOf(look.tileCorner, maxCorner)
+    val shape = if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape
+    return this
+        .clip(shape)
+        .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(palette.tileColor(base)))
+}

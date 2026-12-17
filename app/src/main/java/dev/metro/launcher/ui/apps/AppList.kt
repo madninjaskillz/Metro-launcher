@@ -54,6 +54,7 @@ import dev.metro.launcher.ui.theme.LocalLook
 import dev.metro.launcher.ui.theme.LocalMetro
 import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.AppGlyph
+import dev.metro.launcher.ui.tiles.tileSquare
 
 private const val JUMP_LETTERS = "#abcdefghijklmnopqrstuvwxyz"
 
@@ -147,7 +148,7 @@ fun AppList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (look.appListIcons) {
-                    Box(Modifier.size(48.dp).background(palette.tileColor(dev.metro.launcher.model.tileColorFor(app, look.colorsFromIcons, palette.accent))), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).tileSquare(app), contentAlignment = Alignment.Center) {
                         AppGlyph(app, 30.dp)
                     }
                     Spacer(Modifier.size(12.dp))

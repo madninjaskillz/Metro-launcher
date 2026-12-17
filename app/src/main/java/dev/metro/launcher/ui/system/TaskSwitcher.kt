@@ -44,6 +44,7 @@ import dev.metro.launcher.model.AppEntry
 import dev.metro.launcher.ui.theme.LocalMetro
 import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.AppGlyph
+import dev.metro.launcher.ui.tiles.tileSquare
 import kotlin.math.roundToInt
 
 /**
@@ -156,7 +157,7 @@ private fun TaskCard(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .background(palette.tileColor(dev.metro.launcher.model.tileColorFor(app, dev.metro.launcher.ui.theme.LocalLook.current.colorsFromIcons, palette.accent)))
+                .tileSquare(app)
                 .combinedClickable(onClick = { onOpen(app) }, onLongClick = { onOpenSideBySide(app) }),
             contentAlignment = Alignment.Center,
         ) {
