@@ -83,6 +83,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Start menu over any app.** Tap start on the taskbar to open a start menu over whatever app is
   open, showing either your tiles or the app list (switch with *tiles* / *apps* at the top); tap start again, tap outside or press back to close it. Press
   and hold start to go to the home screen.
+- **Universal search.** Pull down on the tiles to search apps, people (asks for contacts access
+  the first time), settings pages and the web at once. Matching is forgiving: "gm" finds Google
+  Maps, "wtsp" finds WhatsApp. Enter opens the top result; typing a web address opens it.
 - **Drag to resize.** In edit mode (press and hold a tile), drag the arrow handle in the corner to
   grow or shrink the tile one grid step at a time. A tap on the handle still cycles the preset sizes.
 - **Haptics.** Light ticks when you pick up a tile, move or resize it, drag taskbar icons and when

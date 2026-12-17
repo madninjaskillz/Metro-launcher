@@ -75,6 +75,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -100,6 +104,9 @@ import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.TileGrid
 import dev.metro.launcher.ui.tiles.evenColumns
 import kotlinx.coroutines.launch
+
+/** Pulling down on the start screen calls this (opens search). Null turns the gesture off. */
+val LocalPullDown = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Everything the launcher shows, as plain data. */
 data class LauncherUi(
@@ -196,7 +203,9 @@ fun LauncherScreen(
     val tileColors = remember(ui.tiles) {
         ui.tiles.flatMap { listOf(it) + it.children.orEmpty() }.mapNotNull { t -> t.color?.let { t.key to it } }.toMap()
     }
-    CompositionLocalProvider(LocalTileColors provides tileColors) {
+    var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val openSearch: (() -> Unit)? = if (ui.editingKey == null && !ui.showSettings) ({ searchOpen = true }) else null
+    CompositionLocalProvider(LocalTileColors provides tileColors, LocalPullDown provides openSearch) {
 
     BoxWithConstraints(
         modifier
@@ -259,6 +268,22 @@ fun LauncherScreen(
                 }
             }
             LayoutMode.TwoPane -> TwoPane(ui, callbacks, state, hinge, bars, maxWidth)
+        }
+
+        // Search drops down from the top, over everything but settings.
+        AnimatedVisibility(
+            visible = searchOpen,
+            enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 420f)) { -it / 8 } + fadeIn(spring(stiffness = 600f)),
+            exit = slideOutVertically(spring(stiffness = 700f)) { -it / 10 } + fadeOut(spring(stiffness = 700f)),
+        ) {
+            BackHandler { searchOpen = false }
+            dev.metro.launcher.ui.search.SearchScreen(
+                apps = ui.apps,
+                onLaunchApp = callbacks.apps.onLaunch,
+                onOpenMetroSettings = callbacks.apps.onOpenSettings,
+                onClose = { searchOpen = false },
+                contentPadding = PaddingValues(top = bars.calculateTopPadding(), bottom = bars.calculateBottomPadding()),
+            )
         }
 
         // Settings springs up from below, and a back swipe shrinks it away as you drag (predictive back).
@@ -617,6 +642,7 @@ fun StartScreen(
             .pointerInput(ui.editingKey) {
                 if (ui.editingKey != null) detectTapGestures { callbacks.onExitEdit() }
             }
+            .nestedScroll(pullDownToSearch())
             .verticalScroll(scroll)
             .padding(padding),
     ) {
@@ -687,6 +713,48 @@ fun StartScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Watches for a downward drag that the tiles can't scroll (they are already at the top) and,
+ * past a short distance, calls [LocalPullDown] once per drag.
+ */
+@Composable
+private fun pullDownToSearch(): androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    val pullDown by rememberUpdatedState(LocalPullDown.current)
+    val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
+    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+    return remember(threshold, haptics) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var pulled = 0f
+            var fired = false
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): Offset {
+                val open = pullDown
+                if (open == null || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y > 0f && consumed.y == 0f) {
+                    pulled += available.y
+                    if (!fired && pulled > threshold) {
+                        fired = true
+                        haptics.tick()
+                        open()
+                    }
+                } else if (available.y < 0f || consumed.y != 0f) {
+                    pulled = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                pulled = 0f
+                fired = false
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
     }
 }
 

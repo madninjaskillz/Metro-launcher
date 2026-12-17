@@ -526,4 +526,27 @@ class ScreenshotTest {
         compose.setContent { Launcher(ui = baseUi.copy(settings = baseUi.settings.copy(lightTheme = true)), accent = 12) }
         shot("11_phone_light")
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun universalSearch() {
+        compose.setContent {
+            dev.metro.launcher.ui.theme.MetroTheme(baseUi.settings) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(Color(0xFF1B3A5C))) {
+                    dev.metro.launcher.ui.search.SearchScreen(
+                        apps = baseUi.apps,
+                        onLaunchApp = {}, onOpenMetroSettings = {}, onClose = {},
+                        initialQuery = "ma",
+                        previewContacts = listOf(
+                            dev.metro.launcher.data.Search.Contact(1, "a", "Mary Alvarez", null),
+                            dev.metro.launcher.data.Search.Contact(2, "b", "Marcus Hale", null),
+                        ),
+                        autoFocus = false,
+                    )
+                }
+            }
+        }
+        shot("28_universal_search")
+    }
+
 }
