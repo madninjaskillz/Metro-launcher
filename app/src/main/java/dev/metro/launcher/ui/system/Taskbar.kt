@@ -90,6 +90,22 @@ fun Taskbar(
     }
 }
 
+/** The auto-hidden taskbar: just a small start button in the bottom corner. Tap to bring the bar out. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TaskbarHandle(glass: Boolean, opacity: Float, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalMetro.current
+    Box(
+        modifier
+            .padding(start = 6.dp, bottom = 6.dp)
+            .size(40.dp)
+            .background(palette.chrome.copy(alpha = if (glass) opacity else 0.9f))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { contentDescription = "Show taskbar" },
+        contentAlignment = Alignment.Center,
+    ) { StartGlyph(palette.foreground, size = 18.dp) }
+}
+
 data class TaskbarStyle(
     val glass: Boolean = true,
     val opacity: Float = 0.45f,

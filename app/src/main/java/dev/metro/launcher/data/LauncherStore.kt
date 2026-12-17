@@ -116,6 +116,7 @@ object LauncherStore {
         put("hiddenApps", JSONArray(s.hiddenApps.toList()))
         put("taskbarEnabled", s.taskbarEnabled)
         put("taskbarOnPhone", s.taskbarOnPhone)
+        put("taskbarAutoHide", s.taskbarAutoHide)
         put("taskbarGlass", s.taskbarGlass)
         put("taskbarBlurDp", s.taskbarBlurDp)
         put("taskbarOpacity", s.taskbarOpacity.toDouble())
@@ -153,6 +154,7 @@ object LauncherStore {
             hiddenApps = if (hidden == null) emptySet() else (0 until hidden.length()).map { hidden.getString(it) }.toSet(),
             taskbarEnabled = o.optBoolean("taskbarEnabled", d.taskbarEnabled),
             taskbarOnPhone = o.optBoolean("taskbarOnPhone", d.taskbarOnPhone),
+            taskbarAutoHide = o.optBoolean("taskbarAutoHide", d.taskbarAutoHide),
             taskbarGlass = o.optBoolean("taskbarGlass", d.taskbarGlass),
             taskbarBlurDp = o.optInt("taskbarBlurDp", d.taskbarBlurDp),
             taskbarOpacity = f("taskbarOpacity", d.taskbarOpacity),

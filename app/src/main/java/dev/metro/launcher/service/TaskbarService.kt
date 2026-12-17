@@ -11,6 +11,7 @@ import android.view.ContextThemeWrapper
 import androidx.activity.ComponentDialog
 import dev.metro.launcher.R
 import dev.metro.launcher.ui.system.TaskbarStyle
+import dev.metro.launcher.ui.system.TaskbarHandle
 import dev.metro.launcher.ui.system.StartMenu
 import dev.metro.launcher.data.LiveTileHub
 import dev.metro.launcher.data.buildTileModels
@@ -40,7 +41,9 @@ import dev.metro.launcher.ui.theme.MetroTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -80,7 +83,11 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         addBar()
         scope.launch {
-            combine(LauncherStore.settings, AppCatalog.apps) { s, _ -> s }.collect { updateVisibility() }
+            combine(LauncherStore.settings, AppCatalog.apps) { s, _ -> s }.collect {
+                if (!it.taskbarAutoHide) expanded.value = true
+                applyWindowShape()
+                updateVisibility()
+            }
         }
     }
 
@@ -116,7 +123,10 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             if (!isActivity) return
             homeInFront = isLauncher(pkg)
             switcherInFront = false
-            if (!homeInFront && AppCatalog.byPackage(pkg) != null) RecentApps.noteForeground(pkg)
+            if (!homeInFront && AppCatalog.byPackage(pkg) != null) {
+                if (RecentApps.foreground.value != pkg) collapseBar()
+                RecentApps.noteForeground(pkg)
+            }
         }
         updateVisibility()
     }
@@ -178,16 +188,34 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 }
                 val recentApps = remember(apps, recent) { recent.mapNotNull { p -> apps.firstOrNull { it.packageName == p } } }
                 val glassBlurred = settings.taskbarGlass && blurOn && settings.taskbarBlurDp > 0
+                val isExpanded by expanded.collectAsStateWithLifecycle()
                 MetroTheme(settings) {
-                    Taskbar(
+                    if (settings.taskbarAutoHide && !isExpanded) {
+                        TaskbarHandle(
+                            glass = settings.taskbarGlass,
+                            opacity = if (glassBlurred) settings.taskbarOpacity else maxOf(settings.taskbarOpacity, 0.75f),
+                            onClick = { expandBar() },
+                            onLongClick = { toggleStartMenu() },
+                        )
+                    } else Taskbar(
                         pinned = pinnedApps,
                         recent = recentApps,
                         foregroundPackage = foreground,
-                        onStart = { toggleStartMenu() },
+                        onStart = {
+                            scheduleCollapse()
+                            toggleStartMenu()
+                        },
                         onStartLongPress = { performGlobalAction(GLOBAL_ACTION_HOME) },
-                        onApp = { AppLauncher.launchKey(this@TaskbarService, it.key) },
-                        onAppSideBySide = { AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true) },
+                        onApp = {
+                            collapseBar()
+                            AppLauncher.launchKey(this@TaskbarService, it.key)
+                        },
+                        onAppSideBySide = {
+                            collapseBar()
+                            AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true)
+                        },
                         onTaskView = {
+                            collapseBar()
                             startActivity(
                                 Intent(this@TaskbarService, RecentsActivity::class.java)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
@@ -208,7 +236,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         }
         // A dialog window (typed as an accessibility overlay) is used rather than a bare view,
         // because only a Window can ask the system to blur what is behind it.
-        val d = ComponentDialog(themed)
+        val d = OutsideTouchDialog(themed) { collapseBar() }
         d.setContentView(view)
         d.setCancelable(false)
         d.window?.apply {
@@ -217,11 +245,15 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             setFormat(PixelFormat.TRANSLUCENT)
             setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
             setGravity(Gravity.BOTTOM)
-            addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+            addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            )
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             decorView.setPadding(0, 0, 0, 0)
         }
         dialog = d
+        applyWindowShape()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val wm = getSystemService(WindowManager::class.java)
             blurAvailable.value = wm.isCrossWindowBlurEnabled
@@ -233,6 +265,49 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             blurListener = listener
         }
         updateVisibility()
+    }
+
+    /** Auto-hide: whether the full bar is out, or just the small start button in the corner. */
+    private val expanded = MutableStateFlow(false)
+    private var collapseJob: Job? = null
+
+    private fun autoHide() = LauncherStore.settings.value.taskbarAutoHide
+
+    private fun expandBar() {
+        expanded.value = true
+        applyWindowShape()
+        scheduleCollapse()
+    }
+
+    private fun collapseBar() {
+        if (!autoHide() || menu != null) return
+        collapseJob?.cancel()
+        expanded.value = false
+        applyWindowShape()
+    }
+
+    private fun scheduleCollapse() {
+        collapseJob?.cancel()
+        if (!autoHide()) return
+        collapseJob = scope.launch {
+            delay(5000)
+            collapseBar()
+        }
+    }
+
+    /**
+     * Folded away, the window shrinks to the corner button so the rest of the bottom edge
+     * reaches the app underneath; touches there are never intercepted.
+     */
+    private fun applyWindowShape() {
+        val window = dialog?.window ?: return
+        val folded = autoHide() && !expanded.value
+        window.setLayout(
+            if (folded) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+        )
+        window.setGravity(if (folded) Gravity.BOTTOM or Gravity.START else Gravity.BOTTOM)
+        applyBlur()
     }
 
     private var menu: ComponentDialog? = null
@@ -309,6 +384,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         d.setOnDismissListener {
             menu = null
             menuClosedAt = System.currentTimeMillis()
+            scheduleCollapse()
         }
         d.window?.apply {
             setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
@@ -344,5 +420,16 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         dialog = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         super.onDestroy()
+    }
+}
+
+/** A dialog that reports taps outside its window, so the expanded taskbar can fold away. */
+private class OutsideTouchDialog(context: android.content.Context, private val onOutside: () -> Unit) : ComponentDialog(context) {
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.action == android.view.MotionEvent.ACTION_OUTSIDE) {
+            onOutside()
+            return true
+        }
+        return super.onTouchEvent(event)
     }
 }

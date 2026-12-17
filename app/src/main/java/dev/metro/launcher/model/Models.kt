@@ -102,6 +102,8 @@ data class LauncherSettings(
     // Taskbar
     val taskbarEnabled: Boolean = true,
     val taskbarOnPhone: Boolean = false,
+    /** Fold the bar into a small corner button so it doesn't cover apps; tap the button to bring it out. */
+    val taskbarAutoHide: Boolean = false,
     val taskbarGlass: Boolean = true,
     val taskbarBlurDp: Int = 24,
     val taskbarOpacity: Float = 0.45f,

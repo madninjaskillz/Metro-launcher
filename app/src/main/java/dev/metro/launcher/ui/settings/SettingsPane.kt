@@ -155,6 +155,13 @@ fun SettingsPane(
             Section("taskbar")
             Toggle("show the taskbar", settings.taskbarEnabled) { v -> onChange { it.copy(taskbarEnabled = v) } }
             if (settings.taskbarEnabled) {
+                Toggle("auto-hide", settings.taskbarAutoHide) { v -> onChange { it.copy(taskbarAutoHide = v) } }
+                Text(
+                    "Android only lets the system's own taskbar shrink apps to make room, so Metro's bar floats on top. " +
+                        "With auto-hide it folds into a small start button in the bottom-left corner: tap it to bring the " +
+                        "bar out, and it folds away again when you open an app, tap elsewhere or leave it for 5 seconds.",
+                    style = MetroType.caption, color = palette.subtle,
+                )
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }
                 Toggle("glass effect", settings.taskbarGlass) { v -> onChange { it.copy(taskbarGlass = v) } }
                 if (settings.taskbarGlass) {

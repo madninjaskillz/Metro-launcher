@@ -72,9 +72,10 @@ Android reserves some things for the system launcher, and no third-party launche
   app's icon and colour instead of a live preview.
 - **Closing apps.** Metro can ask Android to stop an app's background work and drop it from
   its list, but it can't remove the task the way the system recents screen does.
-- **Taskbar insets.** The system taskbar shrinks apps to make room. Metro's taskbar floats over
-  the bottom of the app instead, and hides on the home screen, in the switcher and while the
-  keyboard is open.
+- **Taskbar insets.** Only the system's own taskbar can shrink apps to make room (the API for it is
+  reserved for system apps). Metro's taskbar floats over the bottom of the app instead, and hides on
+  the home screen, in the switcher and while the keyboard is open. Turn on **auto-hide** to fold it
+  into a small start button in the bottom-left corner when you're not using it.
 - **Side by side.** Opening an app next to another uses Android's "launch adjacent" request,
   which works on large screens running Android 12L or later.
 
