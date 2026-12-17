@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
         onDismissImport = vm::dismissImport,
         onOpenChild = vm::openChild,
         onAddToDrawer = vm::addToDrawer,
+        onGroupTiles = vm::groupTiles,
         onRemoveFromDrawer = vm::removeFromDrawer,
         onUngroup = vm::ungroup,
         onSlideApps = vm::slideApps,

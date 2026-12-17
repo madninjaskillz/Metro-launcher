@@ -96,6 +96,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Universal search.** Pull down on the tiles to search apps, people (asks for contacts access
   the first time), settings pages and the web at once. Matching is forgiving: "gm" finds Google
   Maps, "wtsp" finds WhatsApp. Enter opens the top result; typing a web address opens it.
+- **Drag into drawers.** While dragging a tile, hold it over the middle of a drawer to drop it in,
+  or over the middle of another tile for a moment to make a new drawer with both. Near a tile's
+  edges it reorders as usual.
 - **Drag to resize.** In edit mode (press and hold a tile), drag the arrow handle in the corner to
   grow or shrink the tile one grid step at a time. A tap on the handle still cycles the preset sizes.
 - **Haptics.** Light ticks when you pick up a tile, move or resize it, drag taskbar icons and when

@@ -136,6 +136,25 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         editingKey.value = null
     }
 
+    /**
+     * Dropping [dragged] onto [target] by drag: into it if it's a drawer, otherwise the two make a
+     * new drawer where the target was.
+     */
+    fun groupTiles(dragged: String, target: String) {
+        val list = pins().toMutableList()
+        val d = list.indexOfFirst { it.key == dragged }
+        val t = list.indexOfFirst { it.key == target }
+        if (d < 0 || t < 0 || d == t || list[d].isDrawer) return
+        val moving = list[d]
+        val into = list[t]
+        list[t] = if (into.isDrawer) into.copy(children = into.children.orEmpty() + moving)
+        else PinnedTile(PinnedTile.newDrawerKey(), TileSize.Medium, children = listOf(into, moving))
+        list.removeAt(d)
+        LauncherStore.setTiles(list)
+        editingKey.value = null
+        openDrawerKey.value = null
+    }
+
     /** Takes a tile out of a drawer and puts it back on start, just after the drawer. Empty drawers go away. */
     fun removeFromDrawer(drawerKey: String, childKey: String) {
         val list = pins().toMutableList()

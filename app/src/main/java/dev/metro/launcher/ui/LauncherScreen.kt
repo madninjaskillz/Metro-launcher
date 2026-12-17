@@ -157,6 +157,7 @@ data class LauncherCallbacks(
     val onDismissImport: () -> Unit = {},
     val onOpenChild: (TileModel) -> Unit = {},
     val onAddToDrawer: (tileKey: String, drawerKey: String?) -> Unit = { _, _ -> },
+    val onGroupTiles: (dragged: String, target: String) -> Unit = { _, _ -> },
     val onRemoveFromDrawer: (drawerKey: String, childKey: String) -> Unit = { _, _ -> },
     val onUngroup: (String) -> Unit = {},
     val onSlideApps: (Boolean) -> Unit = {},
@@ -689,6 +690,7 @@ fun StartScreen(
             openDrawerKey = ui.openDrawerKey,
             onOpenChild = callbacks.onOpenChild,
             onSetSize = callbacks.onTileSize,
+            onGroup = callbacks.onGroupTiles,
         ) }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val available = maxWidth.value

@@ -98,6 +98,8 @@ fun TileGrid(
     onOpenChild: (TileModel) -> Unit = {},
     /** Set a tile to an exact size, from dragging its resize handle. */
     onSetSize: (String, TileSize) -> Unit = { _, _ -> },
+    /** Drop a tile onto another: into it if it's a drawer, else both into a new drawer. */
+    onGroup: (dragged: String, target: String) -> Unit = { _, _ -> },
 ) {
     val palette = LocalMetro.current
     val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
@@ -148,6 +150,8 @@ fun TileGrid(
         var pressedKey by remember { mutableStateOf<String?>(null) }
         var draggingKey by remember { mutableStateOf<String?>(null) }
         var dragTopLeft by remember { mutableStateOf(Offset.Zero) }
+        // The tile the dragged one will drop into on release, shown enlarged.
+        var dropTargetKey by remember { mutableStateOf<String?>(null) }
 
         val currentTiles by rememberUpdatedState(tiles)
         val currentPacked by rememberUpdatedState(packed)
@@ -203,20 +207,62 @@ fun TileGrid(
                                 val grab = down.position - tl
                                 draggingKey = hitKey
                                 dragTopLeft = tl
+                                val dragged = currentTiles.getOrNull(hit)
+                                val canGroup = dragged != null && !dragged.isDrawer && dragged.widgetId == null
+                                var position = down.position
+                                var hoverKey: String? = null
+                                var hoverSince = 0L
+                                dropTargetKey = null
                                 while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    change.consume()
-                                    dragTopLeft = change.position - grab
+                                    // Wake every 80ms even with the finger still, so a hover can turn into a drop.
+                                    val event = withTimeoutOrNull(80) { awaitPointerEvent() }
+                                    if (event != null) {
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        change.consume()
+                                        position = change.position
+                                        dragTopLeft = position - grab
+                                    }
                                     val from = currentTiles.indexOfFirst { it.key == hitKey }
-                                    val target = hitTest(change.position)
-                                    if (from >= 0 && target != null && target != from) {
+                                    val target = hitTest(position)
+                                    val targetTile = target?.let { currentTiles.getOrNull(it) }
+                                    // Over the middle of another tile: hold there to drop into it
+                                    // (at once for a drawer, after a short pause for an app tile).
+                                    val inMiddle = target != null && target != from && targetTile != null && targetTile.widgetId == null &&
+                                        currentPacked.placements.getOrNull(target)?.let { p ->
+                                            val (a, b) = rectOf(p, currentStep, currentGap)
+                                            val fx = (position.x - a.x) / (b.x - a.x)
+                                            val fy = (position.y - a.y) / (b.y - a.y)
+                                            fx in 0.22f..0.78f && fy in 0.22f..0.78f
+                                        } == true
+                                    if (canGroup && inMiddle) {
+                                        val key = targetTile!!.key
+                                        val now = System.currentTimeMillis()
+                                        if (hoverKey != key) {
+                                            hoverKey = key
+                                            hoverSince = now
+                                        }
+                                        val ready = targetTile.isDrawer || now - hoverSince > 450
+                                        if (ready && dropTargetKey != key) {
+                                            dropTargetKey = key
+                                            haptics.tick()
+                                        }
+                                        continue
+                                    }
+                                    hoverKey = null
+                                    dropTargetKey = null
+                                    if (event != null && from >= 0 && target != null && target != from) {
                                         onMove(from, target)
                                         haptics.tick()
                                     }
                                 }
+                                val drop = dropTargetKey
+                                dropTargetKey = null
                                 draggingKey = null
+                                if (drop != null) {
+                                    haptics.press()
+                                    onGroup(hitKey, drop)
+                                }
                             }
                         }
                     }
@@ -260,7 +306,8 @@ fun TileGrid(
                     )
                     val scale by animateFloatAsState(
                         targetValue = when {
-                            isDragging -> 1.06f
+                            isDragging -> if (dropTargetKey != null) 0.8f else 1.06f
+                            dropTargetKey == tile.key -> 1.08f
                             editingKey != null && !isEditing -> 0.9f
                             pressedKey == tile.key -> 0.96f
                             else -> 1f
