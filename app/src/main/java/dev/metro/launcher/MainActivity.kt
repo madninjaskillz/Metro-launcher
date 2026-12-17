@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
         onAddToDrawer = vm::addToDrawer,
         onRemoveFromDrawer = vm::removeFromDrawer,
         onUngroup = vm::ungroup,
+        onSlideApps = vm::slideApps,
         onCloseSettings = vm::closeSettings,
         onChangeSettings = vm::changeSettings,
         onOpenPermission = { target ->

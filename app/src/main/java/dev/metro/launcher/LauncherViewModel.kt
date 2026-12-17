@@ -55,12 +55,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     private val customisingKey = MutableStateFlow<String?>(null)
     private val openDrawerKey = MutableStateFlow<String?>(null)
+    private val appsSlideOpen = MutableStateFlow(false)
     private val importPreview = MutableStateFlow<ImportPreview?>(null)
 
-    private data class Chrome(val editing: String?, val query: String, val settingsOpen: Boolean, val perms: PermissionState)
+    private data class Chrome(val editing: String?, val query: String, val settingsOpen: Boolean, val perms: PermissionState, val slide: Boolean)
     private data class Dialogs(val customising: String?, val import: ImportPreview?, val drawer: String?)
 
-    private val chrome = combine(editingKey, query, showSettings, permissions) { e, q, s, p -> Chrome(e, q, s, p) }
+    private val chrome = combine(editingKey, query, showSettings, permissions, appsSlideOpen) { e, q, s, p, sl -> Chrome(e, q, s, p, sl) }
     private val dialogs = combine(customisingKey, importPreview, openDrawerKey) { c, i, d -> Dialogs(c, i, d) }
 
     val ui: StateFlow<LauncherUi> = combine(tiles, AppCatalog.apps, chrome, LauncherStore.settings, dialogs) { t, a, c, s, d ->
@@ -76,6 +77,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             importPreview = d.import,
             hiddenApps = a.filter { it.key in s.hiddenApps },
             openDrawerKey = d.drawer,
+            appsSlideOpen = c.slide,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUi())
 
@@ -83,7 +85,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         permissions.value = Permissions.state(getApplication())
     }
 
+    fun slideApps(open: Boolean) { appsSlideOpen.value = open }
+
     fun onHome() {
+        appsSlideOpen.value = false
         editingKey.value = null
         openDrawerKey.value = null
         showSettings.value = false

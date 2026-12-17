@@ -1,6 +1,17 @@
 package dev.metro.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +82,8 @@ data class LauncherUi(
     val importPreview: ImportPreview? = null,
     val hiddenApps: List<AppEntry> = emptyList(),
     val openDrawerKey: String? = null,
+    /** Big screen, app list put away: whether it is slid in over the tiles right now. */
+    val appsSlideOpen: Boolean = false,
 )
 
 /** What an import found, shown for confirmation before the start screen changes. */
@@ -101,6 +114,7 @@ data class LauncherCallbacks(
     val onAddToDrawer: (tileKey: String, drawerKey: String?) -> Unit = { _, _ -> },
     val onRemoveFromDrawer: (drawerKey: String, childKey: String) -> Unit = { _, _ -> },
     val onUngroup: (String) -> Unit = {},
+    val onSlideApps: (Boolean) -> Unit = {},
 )
 
 /** UI state that has to survive rotation and folding, hoisted above the layout switch. */
@@ -250,20 +264,20 @@ private fun TwoPane(
         return
     }
 
-    val collapsedPane = ui.settings.appsPaneCollapsed
+    val unit = when (ui.settings.bigScreenTileScale) { 0 -> 56f; 2 -> 96f; else -> 72f }
+    if (ui.settings.appsPaneCollapsed) {
+        SlideOverAppList(ui, callbacks, state, bars, width, unit)
+        return
+    }
     val tilesWidth: Dp
     val gapWidth: Dp
-    if (collapsedPane) {
-        tilesWidth = width - 40.dp
-        gapWidth = 0.dp
-    } else if (hinge != null && hinge.separating && hinge.vertical) {
+    if (hinge != null && hinge.separating && hinge.vertical) {
         tilesWidth = hinge.startDp.dp
         gapWidth = (hinge.endDp - hinge.startDp).dp
     } else {
         tilesWidth = max(width * 0.62f, width - 420.dp)
         gapWidth = 0.dp
     }
-    val unit = when (ui.settings.bigScreenTileScale) { 0 -> 56f; 2 -> 96f; else -> 72f }
     val columns = evenColumns(tilesWidth.value - 48, unit, max = 16)
 
     Row(Modifier.fillMaxSize()) {
@@ -283,17 +297,7 @@ private fun TwoPane(
             )
         }
         Spacer(Modifier.width(gapWidth))
-        if (collapsedPane) {
-            // The folded-away app list: a slim strip with an arrow to bring it back.
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clickable { callbacks.onSetAppsPaneCollapsed(false) }
-                    .padding(top = top + 24.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) { CircleArrow(palette.foreground, pointLeft = true, size = 32.dp) }
-        } else {
+        run {
             Box(
                 Modifier
                     .weight(1f)
@@ -307,6 +311,115 @@ private fun TwoPane(
                     onQueryChange = callbacks.onQueryChange,
                     actions = callbacks.apps.copy(onCollapsePane = { callbacks.onSetAppsPaneCollapsed(true) }),
                     contentPadding = PaddingValues(top = top + 16.dp, bottom = bottom, end = bars.calculateEndPadding(layoutDir)),
+                    modifier = Modifier.fillMaxSize(),
+                    collapsedGroups = ui.settings.collapsedGroups,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Big screen with the app list put away: the tiles get the whole width, and a swipe left
+ * anywhere on them slides the list in from the right edge. Swipe right, tap the tiles or
+ * press back to slide it away again.
+ */
+@Composable
+private fun SlideOverAppList(
+    ui: LauncherUi,
+    callbacks: LauncherCallbacks,
+    state: LauncherScrollState,
+    bars: PaddingValues,
+    width: Dp,
+    unit: Float,
+) {
+    val palette = LocalMetro.current
+    val layoutDir = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val panelWidth = minOf(420.dp, width * 0.5f)
+    val panelPx = with(density) { panelWidth.toPx() }
+    // 0 = hidden, 1 = fully in.
+    val progress = remember { Animatable(if (ui.appsSlideOpen) 1f else 0f) }
+    fun settle(open: Boolean) {
+        scope.launch { progress.animateTo(if (open) 1f else 0f, tween(220)) }
+        callbacks.onSlideApps(open)
+    }
+    LaunchedEffect(ui.appsSlideOpen) {
+        if ((progress.value > 0.5f) != ui.appsSlideOpen) progress.animateTo(if (ui.appsSlideOpen) 1f else 0f, tween(220))
+    }
+    BackHandler(enabled = ui.appsSlideOpen) { settle(false) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .draggable(
+                orientation = Orientation.Horizontal,
+                enabled = ui.editingKey == null,
+                state = rememberDraggableState { delta ->
+                    scope.launch { progress.snapTo((progress.value - delta / panelPx).coerceIn(0f, 1f)) }
+                },
+                onDragStopped = { velocity ->
+                    settle(
+                        when {
+                            velocity < -600f -> true
+                            velocity > 600f -> false
+                            else -> progress.value > 0.5f
+                        },
+                    )
+                },
+            ),
+    ) {
+        StartScreen(
+            ui = ui,
+            callbacks = callbacks,
+            columns = evenColumns(width.value - 48, unit, max = 16),
+            scroll = state.tiles,
+            padding = PaddingValues(
+                start = 24.dp + bars.calculateStartPadding(layoutDir),
+                end = 24.dp + bars.calculateEndPadding(layoutDir),
+                top = bars.calculateTopPadding() + 24.dp,
+                bottom = bars.calculateBottomPadding() + 12.dp,
+            ),
+            onShowApps = null,
+        )
+        if (progress.value > 0f) {
+            // Dim the tiles a little; tapping them puts the list away.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.35f * progress.value))
+                    .pointerInput(Unit) { detectTapGestures { settle(false) } },
+            )
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(panelWidth)
+                    .fillMaxHeight()
+                    .offset { IntOffset((panelPx * (1f - progress.value)).roundToInt(), 0) }
+                    .background(palette.background),
+            ) {
+                AppList(
+                    apps = ui.apps,
+                    listState = state.apps,
+                    query = ui.query,
+                    onQueryChange = callbacks.onQueryChange,
+                    actions = callbacks.apps.copy(
+                        onLaunch = { app ->
+                            settle(false)
+                            callbacks.apps.onLaunch(app)
+                        },
+                        onCollapsePane = null,
+                        onDockPane = {
+                            callbacks.onSlideApps(false)
+                            callbacks.onSetAppsPaneCollapsed(false)
+                        },
+                    ),
+                    contentPadding = PaddingValues(
+                        top = bars.calculateTopPadding() + 16.dp,
+                        bottom = bars.calculateBottomPadding(),
+                        end = bars.calculateEndPadding(layoutDir),
+                    ),
                     modifier = Modifier.fillMaxSize(),
                     collapsedGroups = ui.settings.collapsedGroups,
                 )

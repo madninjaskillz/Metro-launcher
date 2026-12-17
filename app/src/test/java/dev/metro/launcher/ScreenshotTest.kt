@@ -333,6 +333,13 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w851dp-h720dp-xhdpi")
+    fun slideInAppList() {
+        compose.setContent { Launcher(ui = baseUi.copy(appsSlideOpen = true, settings = baseUi.settings.copy(appsPaneCollapsed = true))) }
+        shot("20_unfolded_list_slid_in")
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun customisedLook() {
         val custom = baseUi.copy(

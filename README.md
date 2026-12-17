@@ -41,7 +41,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   size: press and hold it, then tap the pencil. Apps can be hidden from the list.
 - **Collapsible app list.** Tap a letter group to fold it, or fold them all from the top bar; a
   folded group shows how many apps it holds. On a big screen the › arrow folds the whole list away
-  so the tiles take the full width.
+  so the tiles take the full width with no side strip. Swipe left on the tiles to slide the list
+  in; swipe right, tap the tiles or press back to put it away. The ‹ button in the slid-in list docks
+  it beside the tiles again.
 - **Glass taskbar.** A translucent bar with real background blur on Android 12+ (when the phone has
   window blur on; battery saver turns it off), falling back to a frosted tint. Blur, opacity, icon
   size, alignment and how many recent apps it shows are all adjustable, and it can be shown on

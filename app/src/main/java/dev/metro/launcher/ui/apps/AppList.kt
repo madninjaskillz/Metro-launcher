@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -74,6 +75,8 @@ data class AppListActions(
     val onSetAllCollapsed: (Set<Char>) -> Unit = {},
     /** Set on big screens: folds the whole app list away to give the tiles the full width. */
     val onCollapsePane: (() -> Unit)? = null,
+    /** Set on the slide-in list: keeps the list docked beside the tiles again. */
+    val onDockPane: (() -> Unit)? = null,
 )
 
 /**
@@ -175,6 +178,11 @@ fun AppList(
                     actions.onCollapsePane?.let { collapse ->
                         IconButton(onClick = collapse) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Hide app list", tint = palette.foreground)
+                        }
+                    }
+                    actions.onDockPane?.let { dock ->
+                        IconButton(onClick = dock) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Keep app list beside tiles", tint = palette.foreground)
                         }
                     }
                 }
