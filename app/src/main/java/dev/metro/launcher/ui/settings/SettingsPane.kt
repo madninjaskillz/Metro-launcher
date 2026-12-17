@@ -223,6 +223,9 @@ fun SettingsPane(
                     }
                     2 -> {
             Section("app list")
+            SliderRow("dim wallpaper behind the list", "${(settings.appListDim * 100).roundToInt()}%", settings.appListDim, 0f..0.95f) { v ->
+                onChange { it.copy(appListDim = v) }
+            }
             Toggle("show icons", settings.appListIcons) { v -> onChange { it.copy(appListIcons = v) } }
             SliderRow("text size", "${(settings.appListTextScale * 100).roundToInt()}%", settings.appListTextScale, 0.8f..1.4f) { v ->
                 onChange { it.copy(appListTextScale = v) }

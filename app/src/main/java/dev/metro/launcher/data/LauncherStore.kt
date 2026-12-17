@@ -111,6 +111,7 @@ object LauncherStore {
         put("glassStyle", s.glassStyle)
         put("tileColorsFromIcons", s.tileColorsFromIcons)
         put("tileIconScale", s.tileIconScale.toDouble())
+        put("appListDim", s.appListDim.toDouble())
         s.iconPack?.let { put("iconPack", it) }
         put("photoTile", s.photoTile)
         put("glassTint", s.glassTint.toDouble())
@@ -162,6 +163,7 @@ object LauncherStore {
             glassStyle = o.optInt("glassStyle", d.glassStyle),
             tileColorsFromIcons = o.optBoolean("tileColorsFromIcons", d.tileColorsFromIcons),
             tileIconScale = f("tileIconScale", d.tileIconScale),
+            appListDim = f("appListDim", d.appListDim),
             iconPack = o.optString("iconPack", "").ifBlank { null },
             photoTile = o.optBoolean("photoTile", d.photoTile),
             glassTint = f("glassTint", d.glassTint),

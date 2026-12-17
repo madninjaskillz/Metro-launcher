@@ -202,6 +202,16 @@ fun LauncherScreen(
                 BackHandler(enabled = state.pager.currentPage == 1 && ui.editingKey == null) {
                     scope.launch { state.pager.animateScrollToPage(0) }
                 }
+                // Swiping over to the app list darkens the wallpaper behind it, so the list reads clearly.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val toList = (state.pager.currentPage + state.pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                            alpha = toList
+                        }
+                        .background(Color.Black.copy(alpha = ui.settings.appListDim)),
+                )
                 val landscape = maxWidth > maxHeight
                 val portraitUnit = 390f / ui.settings.phoneColumns
                 val columns = if (landscape) evenColumns(maxWidth.value - 48, portraitUnit, min = 6, max = 16) else ui.settings.phoneColumns
