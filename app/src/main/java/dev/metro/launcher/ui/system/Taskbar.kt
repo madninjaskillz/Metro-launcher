@@ -15,6 +15,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import dev.metro.launcher.ui.theme.MetroType
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -29,7 +46,8 @@ import dev.metro.launcher.ui.tiles.AppGlyph
 
 /**
  * The large-screen taskbar: start, pinned apps, then recent apps not already pinned, and
- * the task switcher button. Long-press an app to open it side by side with the current one.
+ * the task switcher button. Press and hold an app for its menu (unpin, pin, side by side, app
+ * info, close); hold a pinned app and drag it sideways to move it along the bar.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -44,6 +62,7 @@ fun Taskbar(
     modifier: Modifier = Modifier,
     style: TaskbarStyle = TaskbarStyle(),
     onStartLongPress: () -> Unit = {},
+    actions: TaskbarAppActions = TaskbarAppActions(),
 ) {
     val palette = LocalMetro.current
     val base = palette.chrome
@@ -78,14 +97,16 @@ fun Taskbar(
                 Modifier.horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                pinned.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide) }
+                pinned.forEachIndexed { i, app ->
+                    TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide, actions, pinnedIndex = i, pinnedCount = pinned.size)
+                }
                 val extra = if (style.showRecents) {
                     recent.filter { r -> pinned.none { it.packageName == r.packageName } }.take(style.recentCount)
                 } else emptyList()
                 if (pinned.isNotEmpty() && extra.isNotEmpty()) {
                     Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height((style.iconSize * 0.7f).dp).background(palette.subtle))
                 }
-                extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide) }
+                extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide, actions) }
             }
             }
             Spacer(Modifier.width(6.dp))
@@ -128,6 +149,20 @@ private fun BarButton(onClick: () -> Unit, description: String, onLongClick: (()
     ) { content() }
 }
 
+/** What a taskbar icon's long-press menu and drag can do. */
+data class TaskbarAppActions(
+    val onPin: (AppEntry) -> Unit = {},
+    val onUnpin: (AppEntry) -> Unit = {},
+    /** Moves the pinned app at one index to another. */
+    val onMove: (Int, Int) -> Unit = { _, _ -> },
+    val onAppInfo: (AppEntry) -> Unit = {},
+    val onClose: (AppEntry) -> Unit = {},
+)
+
+/**
+ * One app on the bar. Tap opens it. Press and hold, then let go, for its menu; press and hold
+ * a pinned app, then drag, to move it along the bar.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskbarApp(
@@ -136,13 +171,57 @@ private fun TaskbarApp(
     iconSize: Int,
     onApp: (AppEntry) -> Unit,
     onAppSideBySide: (AppEntry) -> Unit,
+    actions: TaskbarAppActions,
+    pinnedIndex: Int = -1,
+    pinnedCount: Int = 0,
 ) {
     val palette = LocalMetro.current
+    val density = LocalDensity.current
+    var menuOpen by remember { mutableStateOf(false) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val slotPx = with(density) { (iconSize + 16).dp.toPx() }
+    val pinned = pinnedIndex >= 0
     Box(
         Modifier
             .padding(horizontal = 3.dp)
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                translationX = dragX
+                if (dragging) {
+                    scaleX = 1.12f
+                    scaleY = 1.12f
+                }
+            }
             .size((iconSize + 10).dp)
-            .combinedClickable(onClick = { onApp(app) }, onLongClick = { onAppSideBySide(app) })
+            .pointerInput(app.key, pinnedIndex, pinnedCount) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragging = true },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        if (pinned) {
+                            val min = -pinnedIndex * slotPx
+                            val max = (pinnedCount - 1 - pinnedIndex) * slotPx
+                            dragX = (dragX + amount.x).coerceIn(min, max)
+                        }
+                    },
+                    onDragEnd = {
+                        val steps = (dragX / slotPx).roundToInt()
+                        when {
+                            pinned && steps != 0 -> actions.onMove(pinnedIndex, pinnedIndex + steps)
+                            // Held and let go without moving: show the menu.
+                            abs(dragX) < slotPx / 4 -> menuOpen = true
+                        }
+                        dragX = 0f
+                        dragging = false
+                    },
+                    onDragCancel = {
+                        dragX = 0f
+                        dragging = false
+                    },
+                )
+            }
+            .combinedClickable(onClick = { onApp(app) })
             .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center,
     ) {
@@ -152,6 +231,25 @@ private fun TaskbarApp(
                 Modifier.align(Alignment.BottomCenter).width(18.dp).height(3.dp)
                     .background(if (palette.foreground == Color.White) Color.White else palette.accent),
             )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            buildList {
+                if (pinned) add("unpin from taskbar" to { actions.onUnpin(app) })
+                else add("pin to taskbar" to { actions.onPin(app) })
+                if (pinned && pinnedIndex > 0) add("move left" to { actions.onMove(pinnedIndex, pinnedIndex - 1) })
+                if (pinned && pinnedIndex < pinnedCount - 1) add("move right" to { actions.onMove(pinnedIndex, pinnedIndex + 1) })
+                add("open side by side" to { onAppSideBySide(app) })
+                add("app info" to { actions.onAppInfo(app) })
+                if (active) add("close" to { actions.onClose(app) })
+            }.forEach { (label, action) ->
+                DropdownMenuItem(
+                    text = { Text(label, style = MetroType.body.copy(fontSize = 17.sp)) },
+                    onClick = {
+                        menuOpen = false
+                        action()
+                    },
+                )
+            }
         }
     }
 }

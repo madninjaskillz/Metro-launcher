@@ -11,6 +11,7 @@ import android.view.ContextThemeWrapper
 import androidx.activity.ComponentDialog
 import dev.metro.launcher.R
 import dev.metro.launcher.ui.system.TaskbarStyle
+import dev.metro.launcher.ui.system.TaskbarAppActions
 import dev.metro.launcher.ui.system.TaskbarHandle
 import dev.metro.launcher.ui.system.StartMenu
 import dev.metro.launcher.data.LiveTileHub
@@ -235,6 +236,31 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                             collapseBar()
                             AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true)
                         },
+                        actions = TaskbarAppActions(
+                            onPin = { app ->
+                                val now = pinnedApps.map { it.packageName }
+                                if (app.packageName !in now) LauncherStore.setTaskbar(now + app.packageName)
+                            },
+                            onUnpin = { app -> LauncherStore.setTaskbar(pinnedApps.map { it.packageName } - app.packageName) },
+                            onMove = { from, to ->
+                                val list = pinnedApps.map { it.packageName }.toMutableList()
+                                if (from in list.indices && to in list.indices) {
+                                    list.add(to, list.removeAt(from))
+                                    LauncherStore.setTaskbar(list)
+                                }
+                            },
+                            onAppInfo = { app ->
+                                collapseBar()
+                                AppLauncher.appInfo(this@TaskbarService, app.packageName)
+                            },
+                            // Leave the app for home, then ask Android to stop it once it's in the background.
+                            onClose = { app ->
+                                performGlobalAction(GLOBAL_ACTION_HOME)
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                                    { AppLauncher.close(this@TaskbarService, app.packageName) }, 800,
+                                )
+                            },
+                        ),
                         onTaskView = {
                             collapseBar()
                             startActivity(
