@@ -8,9 +8,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 | --- | --- | --- | --- |
 | ![](screenshots/01_phone_start.png) | ![](screenshots/06_unfolded_two_pane.png) | ![](screenshots/15_customised_rounded.png) | ![](screenshots/13_collapsed_groups.png) |
 
-| Glass taskbar | Task switcher |
-| --- | --- |
-| ![](screenshots/12_glass_taskbar.png) | ![](screenshots/09_task_switcher.png) |
+| Start menu over an app | Glass taskbar | Task switcher |
+| --- | --- | --- |
+| ![](screenshots/18_start_menu_over_app.png) | ![](screenshots/12_glass_taskbar.png) | ![](screenshots/09_task_switcher.png) |
 
 ## What it does
 
@@ -40,7 +40,11 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   window blur on; battery saver turns it off), falling back to a frosted tint. Blur, opacity, icon
   size, alignment and how many recent apps it shows are all adjustable, and it can be shown on
   small screens too. The task switcher blurs the app behind it as well.
-- **Import from Launcher 10.** Settings → import → pick a Launcher 10 backup file. Launcher 10
+- **Start menu over any app.** Tap start on the taskbar to open a start menu (app list plus your
+  tiles) over whatever app is open; tap start again, tap outside or press back to close it. Press
+  and hold start to go to the home screen.
+- **Import from Launcher 10.** Settings → import → pick a Launcher 10 backup file, or share the
+  backup to "Import into Metro" from Launcher 10 or a file manager. Launcher 10
   doesn't publish its backup format, so the importer reads zip, database, JSON and XML files
   generically, looking for installed apps with sizes, colours, names and positions. It shows what it
   found before replacing or adding to your start screen. If it finds nothing in a real backup, the

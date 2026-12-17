@@ -2,8 +2,8 @@ package dev.metro.launcher
 
 import android.app.Application
 import android.net.Uri
-import androidx.compose.ui.graphics.Color
 import dev.metro.launcher.data.LauncherImport
+import dev.metro.launcher.data.buildTileModels
 import dev.metro.launcher.ui.ImportPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,11 +50,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             if (loaded) LauncherStore.setTiles(DefaultTiles.build(getApplication(), apps))
             return@combine emptyList()
         }
-        val byKey = apps.associateBy { it.key }
-        pins.mapNotNull { pin ->
-            val entry = byKey[pin.key] ?: return@mapNotNull if (loaded) null else TileModel(pin.key, null, pin.size, null)
-            TileModel(pin.key, entry, pin.size, live[entry.packageName], pin.color?.let { Color(it.toInt()) }, pin.label)
-        }
+        buildTileModels(pins, apps, loaded, live)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val customisingKey = MutableStateFlow<String?>(null)

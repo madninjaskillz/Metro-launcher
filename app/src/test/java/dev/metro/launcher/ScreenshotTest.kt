@@ -59,6 +59,8 @@ import dev.metro.launcher.ui.apps.AppListActions
 import dev.metro.launcher.ui.system.TaskSwitcher
 import dev.metro.launcher.ui.system.Taskbar
 import dev.metro.launcher.ui.system.TaskbarStyle
+import dev.metro.launcher.ui.system.StartMenu
+import androidx.compose.foundation.layout.size
 import dev.metro.launcher.ui.ImportPreview
 import dev.metro.launcher.model.PinnedTile
 import androidx.compose.ui.graphics.Brush
@@ -255,6 +257,35 @@ class ScreenshotTest {
             }
         }
         shot("12_glass_taskbar")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun startMenuOverApp() {
+        compose.setContent {
+            CompositionLocalProvider(LocalTileAnimations provides false, LocalPreviewBackFaces provides flipped) {
+                MetroTheme(baseUi.settings) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0B3D91), Color(0xFF00ABA9))))) {
+                        Text("Some other app", style = MetroType.pivot, color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(32.dp))
+                        Box(
+                            Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 60.dp)
+                                .size(width = 760.dp, height = 576.dp),
+                        ) {
+                            StartMenu(tiles, allApps, {}, {}, {}, {}, glass = true, opacity = 0.9f)
+                        }
+                        Taskbar(
+                            style = TaskbarStyle(glass = true, opacity = 0.9f),
+                            pinned = listOf(phone, messaging, mail, browser, photos),
+                            recent = listOf(maps, music),
+                            foregroundPackage = mail.packageName,
+                            onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {},
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        shot("18_start_menu_over_app")
     }
 
     @Test

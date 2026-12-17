@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +41,7 @@ fun Taskbar(
     onTaskView: () -> Unit,
     modifier: Modifier = Modifier,
     style: TaskbarStyle = TaskbarStyle(),
+    onStartLongPress: () -> Unit = {},
 ) {
     val palette = LocalMetro.current
     val base = palette.chrome
@@ -68,7 +68,7 @@ fun Taskbar(
             Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BarButton(onClick = onStart, description = "Start") { StartGlyph(palette.foreground) }
+            BarButton(onClick = onStart, onLongClick = onStartLongPress, description = "Start") { StartGlyph(palette.foreground) }
             Spacer(Modifier.width(6.dp))
             Row(
                 Modifier.weight(1f),
@@ -99,10 +99,11 @@ data class TaskbarStyle(
     val recentCount: Int = 4,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BarButton(onClick: () -> Unit, description: String, content: @Composable () -> Unit) {
+private fun BarButton(onClick: () -> Unit, description: String, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(44.dp).clickable(onClick = onClick).semantics { contentDescription = description },
+        Modifier.size(44.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { content() }
 }

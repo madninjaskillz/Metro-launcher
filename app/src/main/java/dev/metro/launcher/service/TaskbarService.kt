@@ -11,6 +11,9 @@ import android.view.ContextThemeWrapper
 import androidx.activity.ComponentDialog
 import dev.metro.launcher.R
 import dev.metro.launcher.ui.system.TaskbarStyle
+import dev.metro.launcher.ui.system.StartMenu
+import dev.metro.launcher.data.LiveTileHub
+import dev.metro.launcher.data.buildTileModels
 import kotlinx.coroutines.flow.MutableStateFlow
 import android.view.Gravity
 import android.view.WindowManager
@@ -142,7 +145,10 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             !homeInFront && !switcherInFront && !keyboardOpen
         val d = dialog ?: return
         applyBlur()
-        if (show && !d.isShowing) d.show() else if (!show && d.isShowing) d.hide()
+        if (show && !d.isShowing) d.show() else if (!show && d.isShowing) {
+            d.hide()
+            closeStartMenu()
+        }
     }
 
     /** Real background blur behind the bar (Android 12+, when the phone has window blur on). */
@@ -177,7 +183,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                         pinned = pinnedApps,
                         recent = recentApps,
                         foregroundPackage = foreground,
-                        onStart = { performGlobalAction(GLOBAL_ACTION_HOME) },
+                        onStart = { toggleStartMenu() },
+                        onStartLongPress = { performGlobalAction(GLOBAL_ACTION_HOME) },
                         onApp = { AppLauncher.launchKey(this@TaskbarService, it.key) },
                         onAppSideBySide = { AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true) },
                         onTaskView = {
@@ -228,6 +235,103 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         updateVisibility()
     }
 
+    private var menu: ComponentDialog? = null
+    private var menuClosedAt = 0L
+
+    private fun closeStartMenu() {
+        menu?.let { runCatching { it.dismiss() } }
+    }
+
+    /** Opens the start menu above the taskbar, over whatever app is open. Tapping start again closes it. */
+    private fun toggleStartMenu() {
+        if (menu != null) return closeStartMenu()
+        // A tap on start while the menu is open first lands "outside" the menu and closes it; don't reopen.
+        if (System.currentTimeMillis() - menuClosedAt < 400) return
+        val themed = ContextThemeWrapper(this, R.style.Theme_Metro_Overlay)
+        val metrics = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+        val density = resources.displayMetrics.density
+        val settings = LauncherStore.settings.value
+        val barPx = ((settings.taskbarIconDp + 16) * density).toInt()
+        val width = minOf((metrics.width() * 0.75f).toInt(), (760 * density).toInt())
+        val height = minOf((metrics.height() * 0.72f).toInt(), (640 * density).toInt())
+        val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.taskbarGlass && blurAvailable.value
+
+        val view = ComposeView(themed).apply {
+            setContent {
+                val s by LauncherStore.settings.collectAsStateWithLifecycle()
+                val apps by AppCatalog.apps.collectAsStateWithLifecycle()
+                val pins by LauncherStore.tiles.collectAsStateWithLifecycle()
+                val loaded by AppCatalog.loaded.collectAsStateWithLifecycle()
+                val live by LiveTileHub.data.collectAsStateWithLifecycle()
+                val tiles = remember(pins, apps, loaded, live) { buildTileModels(pins.orEmpty(), apps, loaded, live) }
+                val visibleApps = remember(apps, s.hiddenApps) { apps.filter { it.key !in s.hiddenApps } }
+                MetroTheme(s) {
+                    StartMenu(
+                        tiles = tiles,
+                        apps = visibleApps,
+                        glass = s.taskbarGlass,
+                        opacity = if (blurOn) maxOf(s.taskbarOpacity, 0.5f) else 0.95f,
+                        collapsedGroups = s.collapsedGroups,
+                        onToggleGroup = { l ->
+                            LauncherStore.updateSettings {
+                                it.copy(collapsedGroups = if (l in it.collapsedGroups) it.collapsedGroups - l else it.collapsedGroups + l)
+                            }
+                        },
+                        onSetAllCollapsed = { g -> LauncherStore.updateSettings { it.copy(collapsedGroups = g) } },
+                        onOpenTile = {
+                            closeStartMenu()
+                            AppLauncher.launchKey(this@TaskbarService, it.key)
+                        },
+                        onOpenApp = {
+                            closeStartMenu()
+                            AppLauncher.launchKey(this@TaskbarService, it.key)
+                        },
+                        onOpenSideBySide = {
+                            closeStartMenu()
+                            AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true)
+                        },
+                        onOpenSettings = {
+                            closeStartMenu()
+                            startActivity(
+                                Intent(this@TaskbarService, MainActivity::class.java)
+                                    .setAction(MainActivity.ACTION_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        val d = ComponentDialog(themed)
+        d.setContentView(view)
+        d.setCancelable(true)
+        d.setCanceledOnTouchOutside(true)
+        d.setOnDismissListener {
+            menu = null
+            menuClosedAt = System.currentTimeMillis()
+        }
+        d.window?.apply {
+            setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setFormat(PixelFormat.TRANSLUCENT)
+            setLayout(width, height)
+            setGravity(Gravity.BOTTOM or Gravity.START)
+            attributes = attributes.apply {
+                x = (8 * density).toInt()
+                y = barPx + (8 * density).toInt()
+            }
+            addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            decorView.setPadding(0, 0, 0, 0)
+            if (blurOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setBackgroundBlurRadius((settings.taskbarBlurDp.coerceAtLeast(20) * density).toInt())
+            }
+        }
+        menu = d
+        d.show()
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
@@ -235,6 +339,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             blurListener?.let { getSystemService(WindowManager::class.java).removeCrossWindowBlurEnabledListener(it) }
         }
+        closeStartMenu()
         runCatching { dialog?.dismiss() }
         dialog = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED

@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        handleIntent(intent)
         setContent {
             val ui by vm.ui.collectAsStateWithLifecycle()
             val hinge by hingeFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -141,5 +142,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // Home pressed while already home: return to the top of the start screen, like the original.
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) vm.onHome()
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_SETTINGS -> vm.openSettings()
+            ACTION_IMPORT -> intent.data?.let { vm.importFrom(it) }
+        }
+    }
+
+    companion object {
+        const val ACTION_SETTINGS = "dev.metro.launcher.action.SETTINGS"
+        const val ACTION_IMPORT = "dev.metro.launcher.action.IMPORT"
     }
 }
