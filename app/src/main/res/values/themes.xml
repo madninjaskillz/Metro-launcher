@@ -5,6 +5,14 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowShowWallpaper">false</item>
     </style>
+    <!-- The home screen: a see-through window over the wallpaper, as stock launchers use. The
+         window has to be created see-through; switching an opaque one over later leaves
+         stale frames behind (the "video feedback" smear). Compose paints the black itself
+         when the wallpaper is turned off. -->
+    <style name="Theme.Metro.Home" parent="Theme.Metro">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+    </style>
     <style name="Theme.Metro.Overlay" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

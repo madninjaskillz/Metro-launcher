@@ -3,7 +3,7 @@ package dev.metro.launcher
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.drawable.ColorDrawable
+import android.graphics.PixelFormat
 import android.net.Uri
 import android.view.MotionEvent
 import android.widget.Toast
@@ -85,15 +85,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(ui.settings.showWallpaper) {
-                // The window's own black background would cover the wallpaper (live ones included),
-                // so it has to go transparent whenever the wallpaper should show through.
-                if (ui.settings.showWallpaper) {
-                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.BLACK))
-                }
+                // The window is see-through from the start (Theme.Metro.Home); this only decides
+                // whether the system draws the wallpaper under it. With it off, Compose paints black.
+                window.setFormat(PixelFormat.TRANSLUCENT)
+                if (ui.settings.showWallpaper) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             }
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) vm.importFrom(uri)
