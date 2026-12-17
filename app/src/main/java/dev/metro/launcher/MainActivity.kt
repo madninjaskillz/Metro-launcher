@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import dev.metro.launcher.data.LauncherStore
+import dev.metro.launcher.data.GlassBackdrop
 import dev.metro.launcher.ui.settings.WallpaperSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -90,6 +91,9 @@ class MainActivity : ComponentActivity() {
                 window.setFormat(PixelFormat.TRANSLUCENT)
                 if (ui.settings.showWallpaper) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            }
+            LaunchedEffect(ui.settings.tileGlass, ui.settings.glassFrost) {
+                if (ui.settings.tileGlass) withContext(Dispatchers.IO) { runCatching { GlassBackdrop.refresh(this@MainActivity, ui.settings.glassFrost) } }
             }
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) vm.importFrom(uri)
@@ -190,10 +194,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    contentResolver.openInputStream(uri)?.use { input ->
+                    val id = contentResolver.openInputStream(uri)?.use { input ->
                         WallpaperManager.getInstance(this@MainActivity)
                             .setStream(input, null, true, WallpaperManager.FLAG_SYSTEM)
-                    } != null
+                    } ?: return@runCatching false
+                    // Keep a small copy for glass tiles, since apps can't read the wallpaper back.
+                    runCatching { GlassBackdrop.save(this@MainActivity, uri, id) }
+                    GlassBackdrop.refresh(this@MainActivity, LauncherStore.settings.value.glassFrost)
+                    true
                 }.getOrDefault(false)
             }
             if (ok) vm.changeSettings { it.copy(showWallpaper = true) }
@@ -219,6 +227,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshPermissions()
+        // The wallpaper may have been changed elsewhere; drop the glass copy if so.
+        if (LauncherStore.settings.value.tileGlass) {
+            lifecycleScope.launch(Dispatchers.IO) { runCatching { GlassBackdrop.refresh(this@MainActivity, LauncherStore.settings.value.glassFrost) } }
+        }
         lifecycleScope.launch { RecentApps.seedFromUsageStats(this@MainActivity) }
     }
 

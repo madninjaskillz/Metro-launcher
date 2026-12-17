@@ -20,6 +20,10 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   counts. Medium and bigger tiles show the newest message, email or event in place of their icon,
   flipping through up to five; the icon comes back once there's nothing to show. Tapping a tile
   that shows a notification opens it, just like tapping it in the notification shade.
+- **Glass tiles.** Settings → start → glass tiles gives every tile a tinted glass look with an
+  adjustable tint and frost. The frost blurs the wallpaper photo behind each tile. Android doesn't
+  let apps read the wallpaper, so frosting works with a photo picked in Metro; live wallpapers show
+  through tinted.
 - **Acrylic app list.** The app list that slides in over the tiles shows them blurred behind it.
 - **Drawers.** A drawer is a tile that holds other tiles; tap it and its tiles open in a band just
   below it, tap again to close. To make one, press and hold a tile, tap the pencil and choose

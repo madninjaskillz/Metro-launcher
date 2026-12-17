@@ -135,6 +135,12 @@ data class LauncherSettings(
     /** Use apps' own colourful icons instead of white glyphs. */
     val coloredIcons: Boolean = false,
     val startMarginDp: Int = 12,
+    /** Glass tiles: a tint of the tile colour over the (frosted) wallpaper. */
+    val tileGlass: Boolean = false,
+    /** How strongly a glass tile is tinted with its colour, 0..1. */
+    val glassTint: Float = 0.35f,
+    /** How much the wallpaper behind glass tiles is blurred, 0..1. */
+    val glassFrost: Float = 0.6f,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */
     val coverMirrorsInner: Boolean = true,
     /** Last tile grid seen on the big screen: its column count and width, used by [coverMirrorsInner]. */

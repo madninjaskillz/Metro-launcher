@@ -81,6 +81,9 @@ data class MetroLook(
     val flipPace: Float = 1f,
     val appListIcons: Boolean = true,
     val appListTextScale: Float = 1f,
+    /** Glass tiles, and how strongly they're tinted with their colour. */
+    val glass: Boolean = false,
+    val glassTint: Float = 0.35f,
 )
 
 val LocalLook = staticCompositionLocalOf { MetroLook() }
@@ -93,6 +96,8 @@ fun lookFrom(s: LauncherSettings) = MetroLook(
     flipPace = when (s.flipSpeed) { 0 -> 1.8f; 2 -> 0.55f; else -> 1f },
     appListIcons = s.appListIcons,
     appListTextScale = s.appListTextScale,
+    glass = s.tileGlass,
+    glassTint = s.glassTint,
 )
 
 fun accentFor(s: LauncherSettings): Color = s.customAccent?.let { Color(it.toInt()) } ?: accentAt(s.accentIndex)

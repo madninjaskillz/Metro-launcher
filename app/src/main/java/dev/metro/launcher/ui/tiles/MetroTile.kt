@@ -20,6 +20,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import kotlin.math.max
+import dev.metro.launcher.data.GlassBackdrop
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import dev.metro.launcher.data.LiveTileHub
@@ -119,7 +134,8 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
         onDispose { if (shownKey != null) LiveTileHub.shown.remove(tile.key, shownKey) }
     }
 
-    val background = palette.tileColor(tile.color ?: tile.app?.tileColor ?: palette.accent)
+    val base = tile.color ?: tile.app?.tileColor ?: palette.accent
+    val background = palette.tileColor(base)
     val shape = if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape
     Box(
         modifier
@@ -128,7 +144,7 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
                 cameraDistance = 14f * density
             }
             .clip(shape)
-            .background(background)
+            .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(background))
             .clipToBounds(),
     ) {
         if (shown == 0 || item == null) {
@@ -284,3 +300,40 @@ private fun TileBack(tile: TileModel, item: LiveItem) {
 }
 
 private fun countText(count: Int) = if (count > 99) "99+" else count.toString()
+
+/**
+ * A glass tile's background: the frosted wallpaper behind this spot (when Metro has a copy of
+ * it), a tint of the tile's colour, and a faint sheen from the top.
+ */
+@Composable
+private fun Modifier.glass(color: Color, tint: Float): Modifier {
+    val backdrop by GlassBackdrop.image.collectAsState()
+    val root = LocalView.current.rootView
+    // Read only while drawing, so scrolling redraws the tile without recomposing it.
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    return this
+        .onGloballyPositioned { origin.value = it.positionInWindow() }
+        .drawBehind {
+            val img = backdrop
+            val ww = root.width.toFloat()
+            val wh = root.height.toFloat()
+            if (img != null && ww > 0f && wh > 0f) {
+                // The system centres and crops the wallpaper to fill the screen; do the same.
+                val scale = max(ww / img.width, wh / img.height)
+                val left = (img.width - ww / scale) / 2f + origin.value.x / scale
+                val top = (img.height - wh / scale) / 2f + origin.value.y / scale
+                val w = (size.width / scale).roundToInt().coerceIn(1, img.width)
+                val h = (size.height / scale).roundToInt().coerceIn(1, img.height)
+                drawImage(
+                    img,
+                    srcOffset = IntOffset(left.roundToInt().coerceIn(0, img.width - w), top.roundToInt().coerceIn(0, img.height - h)),
+                    srcSize = IntSize(w, h),
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Low,
+                )
+            }
+            drawRect(color.copy(alpha = tint))
+            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.6f))
+        }
+        .border(1.dp, Color.White.copy(alpha = 0.18f), if (LocalLook.current.tileCorner > 0.dp) RoundedCornerShape(LocalLook.current.tileCorner) else RectangleShape)
+}

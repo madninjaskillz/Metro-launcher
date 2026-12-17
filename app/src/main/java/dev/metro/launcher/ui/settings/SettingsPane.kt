@@ -26,6 +26,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,20 +61,48 @@ fun SettingsPane(
     onUnhide: (String) -> Unit = {},
     onImport: () -> Unit = {},
     onWallpaper: (WallpaperSource) -> Unit = {},
+    initialTab: Int = 0,
 ) {
     val palette = LocalMetro.current
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    val tabs = listOf("look", "start", "apps", "taskbar", "system")
     Box(modifier.fillMaxSize().background(palette.background).systemBarsPadding()) {
-        Column(
-            Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-        ) {
-            Text("METRO", style = MetroType.body, color = palette.foreground)
-            Text("settings", style = MetroType.pivot, color = palette.foreground)
-
-            Section("accent colour")
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("METRO SETTINGS", style = MetroType.body, color = palette.foreground, modifier = Modifier.weight(1f))
+                Text(
+                    "done", style = MetroType.body, color = palette.accent,
+                    modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            // Pivot headers, as on the phone this is styled after: the current one bright, the rest dim.
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                tabs.forEachIndexed { i, name ->
+                    Text(
+                        name,
+                        style = MetroType.pivot.copy(fontSize = 40.sp),
+                        color = if (i == tab) palette.foreground else palette.subtle.copy(alpha = 0.6f),
+                        modifier = Modifier.clickable { tab = i },
+                    )
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(key(tab) { rememberScrollState() })
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            ) {
+                when (tab) {
+                    0 -> {
+            Section("colours")
+            Choice("theme", listOf("dark", "light"), if (settings.lightTheme) 1 else 0) { i -> onChange { it.copy(lightTheme = i == 1) } }
+            Label("accent colour")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetroAccents.forEachIndexed { i, (_, color) ->
                     Box(
@@ -93,8 +127,7 @@ fun SettingsPane(
                 colors = sliderColors(),
             )
 
-            Section("background")
-            Choice("theme", listOf("dark", "light"), if (settings.lightTheme) 1 else 0) { i -> onChange { it.copy(lightTheme = i == 1) } }
+            Section("wallpaper")
             Text(
                 "Pick a background for behind your tiles. Live wallpapers move behind the tiles and react to taps.",
                 style = MetroType.body, color = palette.subtle,
@@ -113,7 +146,9 @@ fun SettingsPane(
                 }
             }
 
-            Section("tiles")
+                    }
+                    1 -> {
+            Section("layout")
             Choice("columns on a phone", listOf("4", "6", "8"), listOf(4, 6, 8).indexOf(settings.phoneColumns).coerceAtLeast(0)) { i ->
                 onChange { it.copy(phoneColumns = listOf(4, 6, 8)[i]) }
             }
@@ -126,21 +161,34 @@ fun SettingsPane(
             SliderRow("space between tiles", "${settings.tileGapDp} dp", settings.tileGapDp.toFloat(), 0f..16f, steps = 15) { v ->
                 onChange { it.copy(tileGapDp = v.roundToInt()) }
             }
-            SliderRow("rounded corners", "${settings.tileCornerDp} dp", settings.tileCornerDp.toFloat(), 0f..24f, steps = 11) { v ->
-                onChange { it.copy(tileCornerDp = v.roundToInt()) }
-            }
-            SliderRow("tile opacity", "${(settings.tileOpacity * 100).roundToInt()}%", settings.tileOpacity, 0.2f..1f) { v ->
-                onChange { it.copy(tileOpacity = v) }
-            }
             SliderRow("side margins", "${settings.startMarginDp} dp", settings.startMarginDp.toFloat(), 0f..32f, steps = 7) { v ->
                 onChange { it.copy(startMarginDp = v.roundToInt()) }
             }
+            Section("style")
+            SliderRow("rounded corners", "${settings.tileCornerDp} dp", settings.tileCornerDp.toFloat(), 0f..24f, steps = 11) { v ->
+                onChange { it.copy(tileCornerDp = v.roundToInt()) }
+            }
+            if (!settings.tileGlass) {
+                SliderRow("tile opacity", "${(settings.tileOpacity * 100).roundToInt()}%", settings.tileOpacity, 0.2f..1f) { v ->
+                    onChange { it.copy(tileOpacity = v) }
+                }
+            }
+            Toggle("glass tiles", settings.tileGlass) { v -> onChange { it.copy(tileGlass = v) } }
+            if (settings.tileGlass) {
+                SliderRow("glass tint", "${(settings.glassTint * 100).roundToInt()}%", settings.glassTint, 0.05f..0.9f) { v ->
+                    onChange { it.copy(glassTint = v) }
+                }
+                SliderRow("frost", "${(settings.glassFrost * 100).roundToInt()}%", settings.glassFrost, 0f..1f) { v ->
+                    onChange { it.copy(glassFrost = v) }
+                }
+                Caption(
+                    "Frost needs a wallpaper photo picked under look → wallpaper, since Android doesn't let apps read the " +
+                        "wallpaper. Live wallpapers show through glass tinted but not frosted.",
+                )
+            }
             Toggle("show names on tiles", settings.showTileLabels) { v -> onChange { it.copy(showTileLabels = v) } }
             Toggle("use apps' own colourful icons", settings.coloredIcons) { v -> onChange { it.copy(coloredIcons = v) } }
-            Text(
-                "To change one tile's colour, name or size, press and hold it, then tap the pencil.",
-                style = MetroType.caption, color = palette.subtle,
-            )
+            Caption("To change one tile's colour, name or size, press and hold it, then tap the pencil.")
 
             Section("live tiles")
             Toggle("flip live tiles", settings.liveTiles) { v -> onChange { it.copy(liveTiles = v) } }
@@ -148,16 +196,14 @@ fun SettingsPane(
                 Choice("flip speed", listOf("slow", "normal", "fast"), settings.flipSpeed) { i -> onChange { it.copy(flipSpeed = i) } }
             }
 
+                    }
+                    2 -> {
             Section("app list")
             Toggle("show icons", settings.appListIcons) { v -> onChange { it.copy(appListIcons = v) } }
             SliderRow("text size", "${(settings.appListTextScale * 100).roundToInt()}%", settings.appListTextScale, 0.8f..1.4f) { v ->
                 onChange { it.copy(appListTextScale = v) }
             }
-            Text(
-                "Tap a letter group to fold it away, or use the arrow at the top to fold them all. " +
-                    "On a big screen, the › arrow hides the whole list.",
-                style = MetroType.caption, color = palette.subtle,
-            )
+            Caption("Tap a letter group to fold it. On a big screen, › hides the whole list; swipe left to slide it back in.")
             if (hiddenApps.isNotEmpty()) {
                 Label("hidden apps (tap to show again)")
                 hiddenApps.forEach { app ->
@@ -168,20 +214,15 @@ fun SettingsPane(
                 }
             }
 
+                    }
+                    3 -> {
             Section("taskbar")
             Toggle("show the taskbar", settings.taskbarEnabled) { v -> onChange { it.copy(taskbarEnabled = v) } }
             if (settings.taskbarEnabled) {
                 Toggle("auto-hide", settings.taskbarAutoHide) { v -> onChange { it.copy(taskbarAutoHide = v) } }
-                Text(
-                    "Android only lets the system's own taskbar shrink apps to make room, so Metro's bar floats on top. " +
-                        "With auto-hide it folds into a small start button in the bottom-left corner: tap it to bring the " +
-                        "bar out, and it folds away again when you open an app, tap elsewhere or leave it for 5 seconds.",
-                    style = MetroType.caption, color = palette.subtle,
-                )
-                Text(
-                    "Hold the start button to shrink the bar to just the start button; hold it again to bring the bar back. " +
-                        "The bar fades to 20% while you use the app underneath, and a tap brings it back without pressing anything.",
-                    style = MetroType.caption, color = palette.subtle,
+                Caption(
+                    "Metro's bar floats over apps, because only the system's own taskbar can make apps leave room. " +
+                        "Auto-hide folds it into a small start button. Hold start to shrink the bar to just that button.",
                 )
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }
                 Toggle("glass effect", settings.taskbarGlass) { v -> onChange { it.copy(taskbarGlass = v) } }
@@ -203,22 +244,11 @@ fun SettingsPane(
                         onChange { it.copy(taskbarRecentCount = v.roundToInt()) }
                     }
                 }
-                Text(
-                    "Real blur needs Android 12 or later with window blur turned on; battery saver turns it off. " +
-                        "Without it the taskbar is a frosted tint.",
-                    style = MetroType.caption, color = palette.subtle,
-                )
+                Caption("Taskbar blur needs Android 12 or later, and battery saver turns it off.")
             }
 
-            Section("import")
-            Text(
-                "Bring your start screen over from Launcher 10. In Launcher 10, make a backup and save the file " +
-                    "somewhere this phone can open it, then pick it here. You'll see what was found before anything changes.",
-                style = MetroType.body, color = palette.subtle,
-            )
-            Spacer(Modifier.height(8.dp))
-            Chip("pick a backup file", selected = true, onClick = onImport)
-
+                    }
+                    else -> {
             Section("permissions")
             PermissionRow("default home app", "Makes the home button open Metro.", permissions.isDefaultHome) {
                 onOpenPermission(PermissionTarget.DefaultHome)
@@ -250,11 +280,20 @@ fun SettingsPane(
                 onOpenPermission(PermissionTarget.UsageAccess)
             }
 
+            Section("import")
+            Text(
+                "Bring your start screen over from Launcher 10. In Launcher 10, make a backup and save the file " +
+                    "somewhere this phone can open it, then pick it here. You'll see what was found before anything changes.",
+                style = MetroType.body, color = palette.subtle,
+            )
+            Spacer(Modifier.height(8.dp))
+            Chip("pick a backup file", selected = true, onClick = onImport)
+
             Section("about")
             Text("Type is Open Sans, under the SIL Open Font License.", style = MetroType.body, color = palette.subtle)
-            Spacer(Modifier.height(20.dp))
-            Chip("done", selected = false, onClick = onClose)
-            Spacer(Modifier.height(24.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -268,6 +307,11 @@ private fun hueOf(c: Color): Float {
 @Composable
 private fun sliderColors() = LocalMetro.current.let {
     SliderDefaults.colors(thumbColor = it.accent, activeTrackColor = it.accent, inactiveTrackColor = it.chrome)
+}
+
+@Composable
+private fun Caption(text: String) {
+    Text(text, style = MetroType.caption, color = LocalMetro.current.subtle, modifier = Modifier.padding(vertical = 4.dp))
 }
 
 @Composable

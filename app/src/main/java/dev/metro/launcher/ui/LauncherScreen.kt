@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import dev.metro.launcher.ui.theme.boxBlur
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.setValue
@@ -667,24 +668,4 @@ private fun blurForAcrylic(shot: ImageBitmap): ImageBitmap {
     repeat(3) { boxBlur(px, w, h, 2) }
     small.setPixels(px, 0, w, 0, 0, w, h)
     return small.asImageBitmap()
-}
-
-/** One horizontal and one vertical box-blur pass of [r] pixels over ARGB [px]. */
-private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
-    val out = IntArray(px.size)
-    fun pass(len: Int, lines: Int, at: (line: Int, i: Int) -> Int) {
-        for (line in 0 until lines) {
-            for (i in 0 until len) {
-                var a = 0; var rr = 0; var g = 0; var b = 0; var n = 0
-                for (k in -r..r) {
-                    val c = px[at(line, (i + k).coerceIn(0, len - 1))]
-                    a += c ushr 24; rr += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++
-                }
-                out[at(line, i)] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
-            }
-        }
-        out.copyInto(px)
-    }
-    pass(w, h) { y, x -> y * w + x }
-    pass(h, w) { x, y -> y * w + x }
 }

@@ -400,6 +400,47 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun settingsStartTab() {
+        compose.setContent {
+            dev.metro.launcher.ui.theme.MetroTheme(baseUi.settings.copy(tileGlass = true)) {
+                dev.metro.launcher.ui.settings.SettingsPane(
+                    settings = baseUi.settings.copy(tileGlass = true),
+                    permissions = PermissionState(),
+                    onChange = {}, onOpenPermission = {}, onClose = {}, initialTab = 1,
+                )
+            }
+        }
+        shot("22_settings_start_tab")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun glassTiles() {
+        // A stand-in wallpaper photo: a diagonal sunset gradient with a few bright blobs.
+        val w = 270
+        val h = 540
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint()
+        paint.shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFFFF7A3D.toInt(), 0xFF2B1B6B.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        paint.color = 0xFFFFE08A.toInt(); c.drawCircle(70f, 120f, 50f, paint)
+        paint.color = 0xFF39C6D6.toInt(); c.drawCircle(210f, 330f, 70f, paint)
+        paint.color = 0xFFEF4A8A.toInt(); c.drawCircle(90f, 450f, 40f, paint)
+        dev.metro.launcher.data.GlassBackdrop.image.value = dev.metro.launcher.data.GlassBackdrop.frost(bmp, 0.6f)
+        try {
+            compose.setContent {
+                Launcher(ui = baseUi.copy(settings = baseUi.settings.copy(tileGlass = true, showWallpaper = true, wallpaperDim = 0f, tileCornerDp = 8)))
+            }
+            shot("23_glass_tiles")
+        } finally {
+            dev.metro.launcher.data.GlassBackdrop.image.value = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun settings() {
         compose.setContent { Launcher(ui = baseUi.copy(showSettings = true, permissions = PermissionState(notificationAccess = true))) }
         shot("10_settings")
