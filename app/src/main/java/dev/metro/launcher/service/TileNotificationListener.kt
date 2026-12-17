@@ -25,11 +25,14 @@ class TileNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         LiveTileHub.connected.value = true
+        LiveTileHub.cancel = { key -> runCatching { cancelNotification(key) } }
         rebuild()
     }
 
     override fun onListenerDisconnected() {
         LiveTileHub.connected.value = false
+        LiveTileHub.cancel = null
+        LiveTileHub.notifications = emptyMap()
         LiveTileHub.data.value = emptyMap()
     }
 
@@ -49,8 +52,9 @@ class TileNotificationListener : NotificationListenerService() {
             return
         } ?: return
         val iconPx = (96 * resources.displayMetrics.density).toInt()
-        LiveTileHub.data.value = active
-            .filter { it.packageName != packageName && isRelevant(it) }
+        val relevant = active.filter { it.packageName != packageName && isRelevant(it) }
+        LiveTileHub.notifications = relevant.associate { it.key to it.notification }
+        LiveTileHub.data.value = relevant
             .groupBy { it.packageName }
             .mapValues { (_, list) ->
                 val newest = list.sortedByDescending { it.postTime }
@@ -91,6 +95,6 @@ class TileNotificationListener : NotificationListenerService() {
         val image = imageCache.get(cacheKey) ?: runCatching {
             n.getLargeIcon()?.loadDrawable(this)?.toBitmap(iconPx, iconPx)?.asImageBitmap()
         }.getOrNull()?.also { imageCache.put(cacheKey, it) }
-        return LiveItem(title.trim(), text.trim(), sbn.postTime, image)
+        return LiveItem(title.trim(), text.trim(), sbn.postTime, image, sbn.key)
     }
 }

@@ -8,6 +8,15 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import android.os.Build
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.remember
@@ -366,6 +375,10 @@ private fun SlideOverAppList(
         if ((progress.value > 0.5f) != ui.appsSlideOpen) progress.animateTo(if (ui.appsSlideOpen) 1f else 0f, tween(220))
     }
     BackHandler(enabled = ui.appsSlideOpen) { settle(false) }
+    // Acrylic: the panel shows a blurred, tinted copy of the tiles behind it.
+    val tilesLayer = rememberGraphicsLayer()
+    val blurLayer = rememberGraphicsLayer()
+    val tint = palette.background.copy(alpha = if (Build.VERSION.SDK_INT >= 31) 0.6f else 0.92f)
 
     Box(
         Modifier
@@ -387,6 +400,14 @@ private fun SlideOverAppList(
                 },
             ),
     ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    tilesLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(tilesLayer)
+                },
+        ) {
         StartScreen(
             ui = ui,
             callbacks = callbacks,
@@ -401,6 +422,7 @@ private fun SlideOverAppList(
             onShowApps = null,
             onGridMeasured = innerGridRecorder(ui, callbacks),
         )
+        }
         if (progress.value > 0f) {
             // Dim the tiles a little; tapping them puts the list away.
             Box(
@@ -415,7 +437,19 @@ private fun SlideOverAppList(
                     .width(panelWidth)
                     .fillMaxHeight()
                     .offset { IntOffset((panelPx * (1f - progress.value)).roundToInt(), 0) }
-                    .background(palette.background),
+                    .drawBehind {
+                        // Hide the sharp tiles underneath, then lay the blurred copy and a tint on top.
+                        drawRect(palette.background)
+                        val full = tilesLayer.size
+                        if (full.width > 0 && full.height > 0) {
+                            blurLayer.renderEffect = BlurEffect(60.dp.toPx(), 60.dp.toPx(), TileMode.Clamp)
+                            blurLayer.record(full) { drawLayer(tilesLayer) }
+                            // Where this panel sits over the tiles, in their coordinates.
+                            val left = full.width - panelPx + panelPx * (1f - progress.value)
+                            clipRect { translate(left = -left) { drawLayer(blurLayer) } }
+                        }
+                        drawRect(tint)
+                    },
             ) {
                 AppList(
                     apps = ui.apps,

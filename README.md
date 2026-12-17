@@ -17,8 +17,10 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Tile sizes.** Small (1×1), medium (2×2), wide (4×2), large (4×4) and tall (2×4), or any custom
   width and height up to 8×8 grid units.
 - **Live tiles.** With notification access, tiles show unread
-  counts, and medium and wide tiles flip over every few seconds to show the newest message,
-  email or event, cycling through up to five.
+  counts. Medium and bigger tiles show the newest message, email or event in place of their icon,
+  flipping through up to five; the icon comes back once there's nothing to show. Tapping a tile
+  that shows a notification opens it, just like tapping it in the notification shade.
+- **Acrylic app list.** The app list that slides in over the tiles shows them blurred behind it.
 - **Drawers.** A drawer is a tile that holds other tiles; tap it and its tiles open in a band just
   below it, tap again to close. To make one, press and hold a tile, tap the pencil and choose
   *new drawer* (or *into …* an existing one). A drawer's pencil renames it, recolours it, takes

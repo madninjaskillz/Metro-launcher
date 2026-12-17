@@ -101,11 +101,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             openDrawerKey.value = if (openDrawerKey.value == tile.key) null else tile.key
         } else {
             openDrawerKey.value = null
-            AppLauncher.launchKey(getApplication(), tile.key)
+            // A tile showing a notification opens that notification, like tapping it in the shade.
+            if (!LiveTileHub.open(getApplication(), tile.key)) AppLauncher.launchKey(getApplication(), tile.key)
         }
     }
 
-    fun openChild(tile: TileModel) = AppLauncher.launchKey(getApplication(), tile.key)
+    fun openChild(tile: TileModel) {
+        if (!LiveTileHub.open(getApplication(), tile.key)) AppLauncher.launchKey(getApplication(), tile.key)
+    }
 
     /** Puts a start tile into a drawer, making a new drawer in its place when [drawerKey] is null. */
     fun addToDrawer(tileKey: String, drawerKey: String?) {

@@ -3,6 +3,7 @@ package dev.metro.launcher
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.view.MotionEvent
 import android.widget.Toast
@@ -84,8 +85,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(ui.settings.showWallpaper) {
-                if (ui.settings.showWallpaper) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-                else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                // The window's own black background would cover the wallpaper (live ones included),
+                // so it has to go transparent whenever the wallpaper should show through.
+                if (ui.settings.showWallpaper) {
+                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.BLACK))
+                }
             }
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) vm.importFrom(uri)

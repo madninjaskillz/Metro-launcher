@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import dev.metro.launcher.data.LiveTileHub
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +58,8 @@ val LocalTileAnimations = staticCompositionLocalOf { true }
 val LocalPreviewBackFaces = staticCompositionLocalOf { emptySet<String>() }
 
 /**
- * A flat tile. With live notifications, medium and wide tiles flip over on the horizontal
- * axis every few seconds to show the newest items, then flip back to the icon.
+ * A flat tile. With live notifications, medium and bigger tiles show the newest items in place of
+ * the icon, flipping over on the horizontal axis every few seconds to the next one.
  */
 @Composable
 fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
@@ -66,12 +68,16 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     val items = tile.live?.items.orEmpty()
     val animate = LocalTileAnimations.current
     val forcedBack = tile.key in LocalPreviewBackFaces.current
-    val canFlip = animate && !tile.size.isSmall && items.isNotEmpty()
+    // An app tile with notifications shows them instead of its icon, flipping between them when
+    // there are several. A drawer still alternates its icons with its apps' notifications, and a
+    // small tile has no room for text, so it keeps its icon and count.
+    val showsItems = !tile.isDrawer && !tile.size.isSmall && items.isNotEmpty()
+    val canFlip = animate && !tile.size.isSmall && if (tile.isDrawer) items.isNotEmpty() else items.size > 1
 
     var face by remember(tile.key) { mutableIntStateOf(0) }
     val rotation = remember(tile.key) { Animatable(0f) }
 
-    LaunchedEffect(tile.key, canFlip, items.size) {
+    LaunchedEffect(tile.key, canFlip, items.size, showsItems) {
         if (!canFlip) {
             face = 0
             rotation.snapTo(0f)
@@ -82,11 +88,16 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
         var cursor = 0
         while (true) {
             rotation.animateTo(90f, tween(240, easing = FastOutLinearInEasing))
-            // Front, item 1, front, item 2... like a tile alternating between its two faces.
-            face = if (face == 0) {
-                cursor = cursor % items.size + 1
-                cursor
-            } else 0
+            face = when {
+                // Item 1, item 2, item 3...
+                showsItems -> face.coerceAtLeast(1) % items.size + 1
+                // Front, item 1, front, item 2... like a tile alternating between its two faces.
+                face == 0 -> {
+                    cursor = cursor % items.size + 1
+                    cursor
+                }
+                else -> 0
+            }
             rotation.snapTo(-90f)
             rotation.animateTo(0f, tween(300, easing = LinearOutSlowInEasing))
             val wait = if (face == 0) 3500L + rnd.nextLong(3000) else 5000L + rnd.nextLong(2000)
@@ -94,7 +105,20 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
         }
     }
 
-    val shown = if (forcedBack && items.isNotEmpty()) 1 else face
+    val shown = when {
+        forcedBack && items.isNotEmpty() -> 1
+        showsItems -> face.coerceIn(1, items.size)
+        else -> face.coerceIn(0, items.size)
+    }
+    val item = items.getOrNull(shown - 1)
+
+    // Remember which notification is on the tile, so tapping it opens that one.
+    val shownKey = if (showsItems) item?.notificationKey else null
+    DisposableEffect(tile.key, shownKey) {
+        if (shownKey != null) LiveTileHub.shown[tile.key] = shownKey else LiveTileHub.shown.remove(tile.key)
+        onDispose { if (shownKey != null) LiveTileHub.shown.remove(tile.key, shownKey) }
+    }
+
     val background = palette.tileColor(tile.color ?: tile.app?.tileColor ?: palette.accent)
     val shape = if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape
     Box(
@@ -107,7 +131,6 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
             .background(background)
             .clipToBounds(),
     ) {
-        val item = items.getOrNull(shown - 1)
         if (shown == 0 || item == null) {
             TileFront(tile)
         } else {
