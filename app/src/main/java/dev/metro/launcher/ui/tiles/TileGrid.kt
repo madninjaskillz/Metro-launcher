@@ -1,6 +1,11 @@
 package dev.metro.launcher.ui.tiles
 
 import androidx.compose.animation.core.animateFloatAsState
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateIntOffsetAsState
@@ -67,6 +72,12 @@ private suspend fun AwaitPointerEventScope.awaitTapOrCancel(id: PointerId, start
  * The start screen grid. Tap opens a tile; press and hold lifts it into edit mode, where it
  * can be dragged to a new spot, resized or unpinned, just like the phone this is modelled on.
  */
+/**
+ * Bumped by the home screen each time it comes to the front, which plays the tiles' turnstile
+ * entrance. Null (screenshots, start menu) means no entrance.
+ */
+val LocalTileEntrance = staticCompositionLocalOf<Int?> { null }
+
 @Composable
 fun TileGrid(
     tiles: List<TileModel>,
@@ -87,6 +98,7 @@ fun TileGrid(
 ) {
     val palette = LocalMetro.current
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
+    val entrance = LocalTileEntrance.current
     val openDrawerIndex = if (editingKey == null) tiles.indexOfFirst { it.key == openDrawerKey && it.isDrawer } else -1
     val openDrawer = tiles.getOrNull(openDrawerIndex)
     val drawerPacked = remember(openDrawer?.children?.map { it.size }, columns) {
@@ -244,9 +256,18 @@ fun TileGrid(
                             pressedKey == tile.key -> 0.96f
                             else -> 1f
                         },
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
                         label = "tileScale",
                     )
                     val alpha = if (editingKey != null && !isEditing) 0.65f else 1f
+                    // Coming home: tiles swing in like a turnstile, column by column, row by row.
+                    val enter = remember(tile.key) { Animatable(if (entrance != null) 0f else 1f) }
+                    LaunchedEffect(entrance) {
+                        if (entrance == null) return@LaunchedEffect enter.snapTo(1f)
+                        enter.snapTo(0f)
+                        delay((p.x * 22L + p.y * 30L).coerceAtMost(420L))
+                        enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f))
+                    }
                     val w = unit * p.w + gap * (p.w - 1)
                     val h = unit * p.h + gap * (p.h - 1)
                     Box(
@@ -257,7 +278,13 @@ fun TileGrid(
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
-                                this.alpha = alpha
+                                val e = enter.value
+                                this.alpha = alpha * e.coerceIn(0f, 1f)
+                                if (e < 1f) {
+                                    rotationY = -80f * (1f - e)
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    cameraDistance = 12f * this.density
+                                }
                             }
                             .semantics { contentDescription = tile.label },
                     ) {

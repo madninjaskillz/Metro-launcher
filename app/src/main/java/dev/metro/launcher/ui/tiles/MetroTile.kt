@@ -72,6 +72,9 @@ import dev.metro.launcher.model.LiveItem
 import dev.metro.launcher.model.TileModel
 import dev.metro.launcher.model.TileSize
 import dev.metro.launcher.ui.theme.LocalLook
+import dev.metro.launcher.ui.theme.liquidShaderFor
+import dev.metro.launcher.ui.theme.drawLiquidRim
+import dev.metro.launcher.ui.theme.drawLiquidGlass
 import dev.metro.launcher.ui.theme.LocalMetro
 import dev.metro.launcher.ui.theme.MetroType
 import kotlinx.coroutines.delay
@@ -326,6 +329,9 @@ private fun countText(count: Int) = if (count > 99) "99+" else count.toString()
 @Composable
 private fun Modifier.glass(color: Color, tint: Float): Modifier {
     val backdrop by GlassBackdrop.image.collectAsState()
+    val look = LocalLook.current
+    // One shader per tile, rebuilt only when the backdrop picture changes.
+    val liquid = remember(backdrop, look.liquidGlass) { if (look.liquidGlass) liquidShaderFor(backdrop) else null }
     val root = LocalView.current.rootView
     // Read only while drawing, so scrolling redraws the tile without recomposing it.
     val origin = remember { mutableStateOf(Offset.Zero) }
@@ -335,6 +341,16 @@ private fun Modifier.glass(color: Color, tint: Float): Modifier {
             val img = backdrop
             val ww = root.width.toFloat()
             val wh = root.height.toFloat()
+            val corner = look.tileCorner.toPx()
+            if (look.liquidGlass && img != null && ww > 0f && wh > 0f) {
+                val scale = max(ww / img.width, wh / img.height)
+                val at = Offset(
+                    (img.width - ww / scale) / 2f + origin.value.x / scale,
+                    (img.height - wh / scale) / 2f + origin.value.y / scale,
+                )
+                val drawn = drawLiquidGlass(liquid, at, 1f / scale, corner, color.copy(alpha = tint), 18.dp.toPx())
+                if (drawn) return@drawBehind
+            }
             if (img != null && ww > 0f && wh > 0f) {
                 // The system centres and crops the wallpaper to fill the screen; do the same.
                 val scale = max(ww / img.width, wh / img.height)
@@ -351,9 +367,16 @@ private fun Modifier.glass(color: Color, tint: Float): Modifier {
                 )
             }
             drawRect(color.copy(alpha = tint))
-            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.6f))
+            if (look.liquidGlass) {
+                drawLiquidRim(corner)
+            } else {
+                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.6f))
+            }
         }
-        .border(1.dp, Color.White.copy(alpha = 0.18f), if (LocalLook.current.tileCorner > 0.dp) RoundedCornerShape(LocalLook.current.tileCorner) else RectangleShape)
+        .then(
+            if (look.liquidGlass) Modifier
+            else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape),
+        )
 }
 
 internal val thumbCache = LruCache<Uri, ImageBitmap>(24)

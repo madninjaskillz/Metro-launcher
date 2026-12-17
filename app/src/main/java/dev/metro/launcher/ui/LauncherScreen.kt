@@ -8,6 +8,16 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.layout.layout
 import dev.metro.launcher.ui.theme.boxBlur
 import kotlinx.coroutines.withContext
@@ -234,9 +244,31 @@ fun LauncherScreen(
             LayoutMode.TwoPane -> TwoPane(ui, callbacks, state, hinge, bars, maxWidth)
         }
 
-        if (ui.showSettings) {
-            BackHandler { callbacks.onCloseSettings() }
+        // Settings springs up from below, and a back swipe shrinks it away as you drag (predictive back).
+        var settingsBack by remember { mutableFloatStateOf(0f) }
+        AnimatedVisibility(
+            visible = ui.showSettings,
+            enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 6 } + fadeIn(spring(stiffness = 500f)),
+            exit = scaleOut(spring(stiffness = 600f), targetScale = 0.92f) + fadeOut(spring(stiffness = 600f)),
+        ) {
+            PredictiveBackHandler { events ->
+                try {
+                    events.collect { settingsBack = it.progress }
+                    callbacks.onCloseSettings()
+                } catch (_: kotlin.coroutines.cancellation.CancellationException) {
+                    settingsBack = 0f
+                }
+            }
+            LaunchedEffect(Unit) { settingsBack = 0f }
             SettingsPane(
+                modifier = Modifier.graphicsLayer {
+                    val p = settingsBack
+                    scaleX = 1f - 0.1f * p
+                    scaleY = 1f - 0.1f * p
+                    translationX = 32.dp.toPx() * p
+                    clip = p > 0f
+                    shape = RoundedCornerShape(28.dp * p)
+                },
                 settings = ui.settings,
                 permissions = ui.permissions,
                 onChange = callbacks.onChangeSettings,
@@ -384,15 +416,24 @@ private fun SlideOverAppList(
     val progress = remember { Animatable(if (ui.appsSlideOpen) (if (ui.appsSlideWide) maxStage else 1f) else 0f) }
     fun currentWidthPx(p: Float) = panelPx + (widePx - panelPx) * (p - 1f).coerceIn(0f, 1f)
     fun settleTo(stage: Float) {
-        scope.launch { progress.animateTo(stage, tween(220)) }
+        scope.launch { progress.animateTo(stage, spring(dampingRatio = 0.82f, stiffness = 420f)) }
         callbacks.onSlideApps(stage > 0f)
     }
     fun settle(open: Boolean) = settleTo(if (open) 1f else 0f)
     val twoColumns by remember { derivedStateOf { progress.value > 1.5f } }
     LaunchedEffect(ui.appsSlideOpen) {
-        if ((progress.value > 0.5f) != ui.appsSlideOpen) progress.animateTo(if (ui.appsSlideOpen) 1f else 0f, tween(220))
+        if ((progress.value > 0.5f) != ui.appsSlideOpen) progress.animateTo(if (ui.appsSlideOpen) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 420f))
     }
-    BackHandler(enabled = ui.appsSlideOpen) { settle(false) }
+    // Predictive back: the list follows a back swipe out, and springs back if it's cancelled.
+    PredictiveBackHandler(enabled = ui.appsSlideOpen) { events ->
+        val start = progress.value
+        try {
+            events.collect { e -> progress.snapTo(start * (1f - 0.7f * e.progress)) }
+            settle(false)
+        } catch (_: kotlin.coroutines.cancellation.CancellationException) {
+            settleTo(start)
+        }
+    }
     // Acrylic: the panel shows a blurred, tinted copy of the tiles behind it. The copy is a
     // snapshot taken as the panel opens and blurred on the CPU. A live GPU blur smeared the
     // wallpaper on some phones, because the window is see-through when the wallpaper shows.

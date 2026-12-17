@@ -143,6 +143,8 @@ data class LauncherSettings(
     val glassTint: Float = 0.35f,
     /** How much the wallpaper behind glass tiles is blurred, 0..1. */
     val glassFrost: Float = 0.6f,
+    /** 0 frosted glass, 1 liquid glass (bends the picture at the edges, with highlights). */
+    val glassStyle: Int = 1,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */
     val coverMirrorsInner: Boolean = true,
     /** Last tile grid seen on the big screen: its column count and width, used by [coverMirrorsInner]. */

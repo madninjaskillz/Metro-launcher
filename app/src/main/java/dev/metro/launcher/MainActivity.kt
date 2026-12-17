@@ -42,6 +42,7 @@ import dev.metro.launcher.ui.apps.AppListActions
 import dev.metro.launcher.ui.settings.PermissionTarget
 import dev.metro.launcher.ui.theme.MetroTheme
 import dev.metro.launcher.ui.tiles.LocalTileAnimations
+import dev.metro.launcher.ui.tiles.LocalTileEntrance
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,6 +59,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Home has nowhere to go back to: swallow back here, below every screen's own handler,
+        // so the system doesn't play a "leave the app" animation for the home screen.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = Unit
+        })
 
         val hingeFlow = WindowInfoTracker.getOrCreate(this).windowLayoutInfo(this).map { info ->
             val fold = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull() ?: return@map null
@@ -112,7 +118,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
             MetroTheme(ui.settings) {
-                CompositionLocalProvider(LocalTileAnimations provides ui.settings.liveTiles) {
+                val entrance by vm.entrance.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalTileAnimations provides ui.settings.liveTiles, LocalTileEntrance provides entrance) {
                     LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
                 }
             }
@@ -243,6 +250,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        vm.playEntrance()
         // While home is in front, apps opened from it get the shrink-into-start animation: towards
         // the taskbar's start button at the bottom left when the bar is showing, else bottom centre.
         AppLauncher.homeTransition = {

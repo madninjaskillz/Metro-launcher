@@ -176,6 +176,7 @@ fun SettingsPane(
             }
             Toggle("glass tiles", settings.tileGlass) { v -> onChange { it.copy(tileGlass = v) } }
             if (settings.tileGlass) {
+                Choice("glass", listOf("frosted", "liquid"), settings.glassStyle.coerceIn(0, 1)) { i -> onChange { it.copy(glassStyle = i) } }
                 SliderRow("glass tint", "${(settings.glassTint * 100).roundToInt()}%", settings.glassTint, 0.05f..0.9f) { v ->
                     onChange { it.copy(glassTint = v) }
                 }

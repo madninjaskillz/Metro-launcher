@@ -29,6 +29,12 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   adjustable tint and frost. The frost blurs the wallpaper photo behind each tile. Android doesn't
   let apps read the wallpaper, so frosting works with a photo picked in Metro; live wallpapers show
   through tinted.
+- **Liquid glass.** The default glass style bends the wallpaper near each tile's rounded edges like
+  thick glass, with slight colour fringing and bright highlights along the rim (Android 13+, with a
+  wallpaper photo picked in Metro; otherwise just the rim highlights).
+- **Motion.** Springs instead of fixed timings. Tiles swing in like a turnstile when you come
+  home. Settings and the slid-out list follow a back swipe (predictive back) and spring back if you
+  change your mind.
 - **Acrylic app list.** The app list that slides in over the tiles shows them blurred behind it.
 - **Drawers.** A drawer is a tile that holds other tiles; tap it and its tiles open in a band just
   below it, tap again to close. To make one, press and hold a tile, tap the pencil and choose

@@ -88,6 +88,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun slideApps(open: Boolean) { appsSlideOpen.value = open }
 
+    /** Generation counter for the tiles' entrance animation; bumped when home comes to the front. */
+    val entrance = MutableStateFlow(0)
+    fun playEntrance() { entrance.value++ }
+
     fun onHome() {
         appsSlideOpen.value = false
         editingKey.value = null
