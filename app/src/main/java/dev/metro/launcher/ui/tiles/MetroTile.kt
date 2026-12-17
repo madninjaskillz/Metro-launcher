@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.aspectRatio
 import dev.metro.launcher.ui.motion.drawTiltGlow
 import dev.metro.launcher.ui.motion.LocalTilt
 import androidx.compose.ui.draw.drawWithContent
@@ -308,8 +309,9 @@ private fun TileBack(tile: TileModel, item: LiveItem) {
                     Image(
                         bitmap = item.image,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxHeight().padding(8.dp).size(84.dp),
+                        // Whole picture, never cropped: avatars often carry a badge at the edge.
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.padding(8.dp).fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true),
                     )
                 }
                 Column(Modifier.padding(start = if (item.image != null) 2.dp else 10.dp, top = 8.dp, end = 10.dp)) {
