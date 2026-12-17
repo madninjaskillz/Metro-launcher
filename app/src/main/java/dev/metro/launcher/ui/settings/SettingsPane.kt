@@ -87,11 +87,17 @@ fun SettingsPane(
             }
             PermissionRow(
                 "taskbar and task switcher",
-                "Accessibility access, so the taskbar can sit over other apps and see which app is open. " +
-                    "If Android says the setting is restricted, open app info, tap ⋮ and allow restricted settings first.",
+                "Accessibility access, so the taskbar can sit over other apps and see which app is open.",
                 permissions.accessibility,
             ) { onOpenPermission(PermissionTarget.Accessibility) }
-            if (!permissions.accessibility) {
+            if (!permissions.accessibility || !permissions.notificationAccess) {
+                Text(
+                    "If Android says a setting is restricted: try to turn it on once, then open app info, " +
+                        "tap ⋮ at the top right and choose \"Allow restricted settings\". Then come back and try again.",
+                    style = MetroType.caption,
+                    color = palette.subtle,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 Text(
                     "open app info",
                     style = MetroType.body,
