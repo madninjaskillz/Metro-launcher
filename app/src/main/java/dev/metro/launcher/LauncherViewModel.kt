@@ -1,6 +1,12 @@
 package dev.metro.launcher
 
 import android.app.Application
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
+import dev.metro.launcher.data.LauncherImport
+import dev.metro.launcher.ui.ImportPreview
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.metro.launcher.data.AppCatalog
@@ -47,16 +53,32 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val byKey = apps.associateBy { it.key }
         pins.mapNotNull { pin ->
             val entry = byKey[pin.key] ?: return@mapNotNull if (loaded) null else TileModel(pin.key, null, pin.size, null)
-            TileModel(pin.key, entry, pin.size, live[entry.packageName])
+            TileModel(pin.key, entry, pin.size, live[entry.packageName], pin.color?.let { Color(it.toInt()) }, pin.label)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val customisingKey = MutableStateFlow<String?>(null)
+    private val importPreview = MutableStateFlow<ImportPreview?>(null)
+
     private data class Chrome(val editing: String?, val query: String, val settingsOpen: Boolean, val perms: PermissionState)
+    private data class Dialogs(val customising: String?, val import: ImportPreview?)
 
     private val chrome = combine(editingKey, query, showSettings, permissions) { e, q, s, p -> Chrome(e, q, s, p) }
+    private val dialogs = combine(customisingKey, importPreview) { c, i -> Dialogs(c, i) }
 
-    val ui: StateFlow<LauncherUi> = combine(tiles, AppCatalog.apps, chrome, LauncherStore.settings) { t, a, c, s ->
-        LauncherUi(t, a, c.editing, c.query, c.settingsOpen, s, c.perms)
+    val ui: StateFlow<LauncherUi> = combine(tiles, AppCatalog.apps, chrome, LauncherStore.settings, dialogs) { t, a, c, s, d ->
+        LauncherUi(
+            tiles = t,
+            apps = a.filter { it.packageName !in s.hiddenApps && it.key !in s.hiddenApps },
+            editingKey = c.editing,
+            query = c.query,
+            showSettings = c.settingsOpen,
+            settings = s,
+            permissions = c.perms,
+            customisingKey = d.customising,
+            importPreview = d.import,
+            hiddenApps = a.filter { it.key in s.hiddenApps },
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUi())
 
     fun refreshPermissions() {
@@ -106,6 +128,48 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun defaultTaskbar(): List<String> = tiles.value.mapNotNull { it.app?.packageName }.distinct().take(5)
+
+    fun customise(key: String?) { customisingKey.value = key }
+
+    private fun updatePin(key: String, transform: (PinnedTile) -> PinnedTile) =
+        LauncherStore.setTiles(pins().map { if (it.key == key) transform(it) else it })
+
+    fun setTileColor(key: String, color: Long?) = updatePin(key) { it.copy(color = color) }
+    fun setTileLabel(key: String, label: String?) = updatePin(key) { it.copy(label = label) }
+    fun setTileSize(key: String, size: TileSize) = updatePin(key) { it.copy(size = size) }
+
+    fun hide(app: AppEntry) = LauncherStore.updateSettings { it.copy(hiddenApps = it.hiddenApps + app.key) }
+    fun unhide(key: String) = LauncherStore.updateSettings { it.copy(hiddenApps = it.hiddenApps - key) }
+
+    fun toggleGroup(letter: Char) = LauncherStore.updateSettings {
+        it.copy(collapsedGroups = if (letter in it.collapsedGroups) it.collapsedGroups - letter else it.collapsedGroups + letter)
+    }
+    fun setCollapsedGroups(groups: Set<Char>) = LauncherStore.updateSettings { it.copy(collapsedGroups = groups) }
+    fun setAppsPaneCollapsed(collapsed: Boolean) = LauncherStore.updateSettings { it.copy(appsPaneCollapsed = collapsed) }
+
+    /** Reads a backup file from another launcher and shows what was found before changing anything. */
+    fun importFrom(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val preview = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    val result = LauncherImport.parse(bytes, AppCatalog.apps.value, app.cacheDir)
+                    ImportPreview(result.tiles, result.detail, null)
+                }.getOrElse { ImportPreview(emptyList(), "", it.message ?: "Couldn't read that file") }
+            }
+            importPreview.value = preview
+        }
+    }
+
+    fun applyImport(replace: Boolean) {
+        val found = importPreview.value?.tiles.orEmpty()
+        LauncherStore.setTiles(if (replace) found else pins() + found.filter { f -> pins().none { it.key == f.key } })
+        importPreview.value = null
+        showSettings.value = false
+    }
+
+    fun dismissImport() { importPreview.value = null }
 
     fun setQuery(q: String) { query.value = q }
     fun openSettings() { showSettings.value = true }

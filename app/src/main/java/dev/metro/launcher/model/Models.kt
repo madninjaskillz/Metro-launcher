@@ -24,14 +24,21 @@ data class AppEntry(
     val key: String,
     val packageName: String,
     val label: String,
+    /** The app's normal, full-colour icon. */
     val icon: ImageBitmap? = null,
     val vector: ImageVector? = null,
-    /** True when [icon] is a white monochrome glyph (Android 13 themed icon), which suits flat tiles best. */
-    val monochrome: Boolean = false,
+    /** The app's themed (Android 13+) glyph drawn white, which suits flat tiles best. Null if the app has none. */
+    val mono: ImageBitmap? = null,
     val tileColor: Color? = null,
 )
 
-data class PinnedTile(val key: String, val size: TileSize)
+/** A pinned tile. [color] (ARGB) and [label] override the defaults when set. */
+data class PinnedTile(
+    val key: String,
+    val size: TileSize,
+    val color: Long? = null,
+    val label: String? = null,
+)
 
 /** One notification as shown on the back of a live tile. */
 @Immutable
@@ -56,16 +63,52 @@ data class TileModel(
     val app: AppEntry?,
     val size: TileSize,
     val live: LiveTileData?,
+    val color: Color? = null,
+    val customLabel: String? = null,
 ) {
-    val label: String get() = app?.label ?: ""
+    val label: String get() = customLabel ?: app?.label ?: ""
 }
 
 data class LauncherSettings(
+    // Colours and background
     val accentIndex: Int = 4,
+    /** ARGB; overrides [accentIndex] when set. */
+    val customAccent: Long? = null,
     val lightTheme: Boolean = false,
     val showWallpaper: Boolean = false,
-    val denseTiles: Boolean = true,
+    /** How much to darken the wallpaper behind the tiles, 0 to 0.8. */
+    val wallpaperDim: Float = 0.3f,
+    // Tiles
+    val phoneColumns: Int = 6,
+    /** 0 small, 1 normal, 2 large: how big tiles are on big screens. */
+    val bigScreenTileScale: Int = 1,
+    val tileGapDp: Int = 6,
+    val tileCornerDp: Int = 0,
+    val tileOpacity: Float = 1f,
+    val showTileLabels: Boolean = true,
+    /** Use apps' own colourful icons instead of white glyphs. */
+    val coloredIcons: Boolean = false,
+    val startMarginDp: Int = 12,
+    // Live tiles
+    val liveTiles: Boolean = true,
+    /** 0 slow, 1 normal, 2 fast. */
+    val flipSpeed: Int = 1,
+    // App list
+    val appListIcons: Boolean = true,
+    val appListTextScale: Float = 1f,
+    val appsPaneCollapsed: Boolean = false,
+    val collapsedGroups: Set<Char> = emptySet(),
+    val hiddenApps: Set<String> = emptySet(),
+    // Taskbar
     val taskbarEnabled: Boolean = true,
+    val taskbarOnPhone: Boolean = false,
+    val taskbarGlass: Boolean = true,
+    val taskbarBlurDp: Int = 24,
+    val taskbarOpacity: Float = 0.45f,
+    val taskbarIconDp: Int = 36,
+    val taskbarShowRecents: Boolean = true,
+    val taskbarRecentCount: Int = 4,
+    val taskbarCentered: Boolean = true,
 )
 
 data class PermissionState(

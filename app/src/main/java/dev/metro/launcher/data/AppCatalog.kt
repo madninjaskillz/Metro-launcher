@@ -66,38 +66,31 @@ object AppCatalog {
         return launcherApps.getActivityList(null, Process.myUserHandle())
             .filter { it.componentName.packageName != context.packageName }
             .map { info ->
-                val (bitmap, mono) = renderIcon(info.getIcon(metrics.densityDpi), iconPx)
+                val drawable = info.getIcon(metrics.densityDpi)
                 AppEntry(
                     key = info.componentName.flattenToString(),
                     packageName = info.componentName.packageName,
                     label = info.label?.toString().orEmpty().ifBlank { info.componentName.packageName },
-                    icon = bitmap.asImageBitmap(),
-                    monochrome = mono,
+                    icon = drawable.toBitmap(iconPx, iconPx).asImageBitmap(),
+                    mono = renderMonochrome(drawable, iconPx)?.asImageBitmap(),
                 )
             }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
     }
 
-    /**
-     * Prefers the app's themed (monochrome) icon layer, drawn white, because flat
-     * single-colour glyphs are what make the tiles look right. Falls back to the full icon.
-     */
-    fun renderIcon(drawable: Drawable, size: Int): Pair<Bitmap, Boolean> {
-        if (Build.VERSION.SDK_INT >= 33 && drawable is AdaptiveIconDrawable) {
-            val mono = drawable.monochrome
-            if (mono != null) {
-                val bmp = createBitmap(size, size)
-                val canvas = Canvas(bmp)
-                // The adaptive canvas is 108 units with the glyph inside the middle ~66; crop to it.
-                val inset = (size * 0.32f).toInt()
-                mono.mutate().apply {
-                    setBounds(-inset, -inset, size + inset, size + inset)
-                    setTint(android.graphics.Color.WHITE)
-                    draw(canvas)
-                }
-                return bmp to true
-            }
+    /** The app's themed (Android 13+) icon layer drawn white, or null if it has none. */
+    fun renderMonochrome(drawable: Drawable, size: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < 33 || drawable !is AdaptiveIconDrawable) return null
+        val mono = drawable.monochrome ?: return null
+        val bmp = createBitmap(size, size)
+        val canvas = Canvas(bmp)
+        // The adaptive canvas is 108 units with the glyph inside the middle ~66; crop to it.
+        val inset = (size * 0.32f).toInt()
+        mono.mutate().apply {
+            setBounds(-inset, -inset, size + inset, size + inset)
+            setTint(android.graphics.Color.WHITE)
+            draw(canvas)
         }
-        return drawable.toBitmap(size, size) to false
+        return bmp
     }
 }

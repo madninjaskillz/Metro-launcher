@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.metro.launcher.model.TileModel
 import dev.metro.launcher.model.TileSize
+import dev.metro.launcher.ui.theme.LocalLook
 import dev.metro.launcher.ui.theme.LocalMetro
 import kotlin.math.roundToInt
 
@@ -77,7 +79,8 @@ fun TileGrid(
     onResize: (String) -> Unit,
     onUnpin: (String) -> Unit,
     modifier: Modifier = Modifier,
-    gap: androidx.compose.ui.unit.Dp = 6.dp,
+    onCustomise: (String) -> Unit = {},
+    gap: androidx.compose.ui.unit.Dp = LocalLook.current.tileGap,
 ) {
     val palette = LocalMetro.current
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
@@ -204,6 +207,11 @@ fun TileGrid(
                                 description = "Unpin",
                                 onClick = { onUnpin(tile.key) },
                             ) { Icon(Icons.Filled.Close, null, tint = palette.background, modifier = Modifier.size(18.dp)) }
+                            EditButton(
+                                modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+                                description = "Customise",
+                                onClick = { onCustomise(tile.key) },
+                            ) { Icon(Icons.Filled.Edit, null, tint = palette.background, modifier = Modifier.size(16.dp)) }
                             EditButton(
                                 modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
                                 description = "Resize",

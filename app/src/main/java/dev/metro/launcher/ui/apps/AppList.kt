@@ -25,6 +25,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
@@ -33,10 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,10 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.metro.launcher.model.AppEntry
+import dev.metro.launcher.ui.theme.LocalLook
 import dev.metro.launcher.ui.theme.LocalMetro
 import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.AppGlyph
-import kotlinx.coroutines.launch
 
 private const val JUMP_LETTERS = "#abcdefghijklmnopqrstuvwxyz"
 
@@ -65,7 +68,12 @@ data class AppListActions(
     val onOpenSideBySide: (AppEntry) -> Unit = {},
     val onAppInfo: (AppEntry) -> Unit = {},
     val onUninstall: (AppEntry) -> Unit = {},
+    val onHide: (AppEntry) -> Unit = {},
     val onOpenSettings: () -> Unit = {},
+    val onToggleGroup: (Char) -> Unit = {},
+    val onSetAllCollapsed: (Set<Char>) -> Unit = {},
+    /** Set on big screens: folds the whole app list away to give the tiles the full width. */
+    val onCollapsePane: (() -> Unit)? = null,
 )
 
 /**
@@ -83,9 +91,11 @@ fun AppList(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     initialJumpOpen: Boolean = false,
+    collapsedGroups: Set<Char> = emptySet(),
 ) {
     val palette = LocalMetro.current
-    val scope = rememberCoroutineScope()
+    val look = LocalLook.current
+    val itemStyle = MetroType.item.copy(fontSize = MetroType.item.fontSize * look.appListTextScale)
     var jumpOpen by rememberSaveable { mutableStateOf(initialJumpOpen) }
     var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -94,15 +104,23 @@ fun AppList(
         if (query.isBlank()) apps else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
     }
     val groups = remember(filtered) { filtered.groupBy { groupLetter(it.label) }.toSortedMap() }
+    // While searching, every group is open so matches are never hidden.
+    val collapsed = if (query.isBlank()) collapsedGroups else emptySet()
     // Index of each letter header in the lazy list (after the toolbar row).
-    val headerIndex = remember(groups) {
+    val headerIndex = remember(groups, collapsed) {
         var i = 1
         buildMap {
             groups.forEach { (letter, list) ->
                 put(letter, i)
-                i += 1 + list.size
+                i += 1 + if (letter in collapsed) 0 else list.size
             }
         }
+    }
+    var pendingJump by remember { mutableStateOf<Char?>(null) }
+    LaunchedEffect(pendingJump, headerIndex) {
+        val letter = pendingJump ?: return@LaunchedEffect
+        headerIndex[letter]?.let { listState.scrollToItem(it) }
+        pendingJump = null
     }
 
     BackHandler(enabled = jumpOpen) { jumpOpen = false }
@@ -141,29 +159,63 @@ fun AppList(
                         searching = !searching
                         if (!searching) onQueryChange("")
                     }) { Icon(Icons.Filled.Search, "Search apps", tint = palette.foreground) }
+                    if (query.isBlank() && groups.isNotEmpty()) {
+                        val allCollapsed = groups.keys.all { it in collapsed }
+                        IconButton(onClick = { actions.onSetAllCollapsed(if (allCollapsed) emptySet() else groups.keys.toSet()) }) {
+                            Icon(
+                                if (allCollapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                                if (allCollapsed) "Expand all groups" else "Collapse all groups",
+                                tint = palette.foreground,
+                            )
+                        }
+                    }
                     IconButton(onClick = actions.onOpenSettings) {
                         Icon(Icons.Filled.Settings, "Launcher settings", tint = palette.foreground)
+                    }
+                    actions.onCollapsePane?.let { collapse ->
+                        IconButton(onClick = collapse) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Hide app list", tint = palette.foreground)
+                        }
                     }
                 }
             }
             groups.forEach { (letter, list) ->
+                val isCollapsed = letter in collapsed
                 item(key = "h_$letter") {
-                    Box(
+                    Row(
                         Modifier
-                            .padding(start = 12.dp, top = 10.dp, bottom = 6.dp)
-                            .size(48.dp)
-                            .background(palette.accent)
-                            .clickable { jumpOpen = true },
+                            .fillMaxWidth()
+                            .clickable(enabled = query.isBlank()) { actions.onToggleGroup(letter) }
+                            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            letter.toString(),
-                            style = MetroType.header.copy(fontSize = 28.sp),
-                            color = androidx.compose.ui.graphics.Color.White,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 0.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .background(palette.accent)
+                                .clickable { jumpOpen = true },
+                        ) {
+                            Text(
+                                letter.toString(),
+                                style = MetroType.header.copy(fontSize = 28.sp),
+                                color = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 0.dp),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (isCollapsed) {
+                            Text("${list.size}", style = MetroType.body, color = palette.subtle)
+                        }
+                        if (query.isBlank()) {
+                            Icon(
+                                if (isCollapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                                if (isCollapsed) "Expand $letter" else "Collapse $letter",
+                                tint = palette.subtle,
+                            )
+                        }
                     }
                 }
-                items(list, key = { it.key }) { app ->
+                if (!isCollapsed) items(list, key = { it.key }) { app ->
                     Box {
                         Row(
                             Modifier
@@ -175,17 +227,22 @@ fun AppList(
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(48.dp).background(app.tileColor ?: palette.tile), contentAlignment = Alignment.Center) {
-                                AppGlyph(app, 30.dp)
+                            if (look.appListIcons) {
+                                Box(Modifier.size(48.dp).background(palette.tileColor(app.tileColor ?: palette.accent)), contentAlignment = Alignment.Center) {
+                                    AppGlyph(app, 30.dp)
+                                }
+                                Spacer(Modifier.size(12.dp))
+                            } else {
+                                Spacer(Modifier.size(4.dp))
                             }
-                            Spacer(Modifier.size(12.dp))
-                            Text(app.label, style = MetroType.item, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.label, style = itemStyle, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         DropdownMenu(expanded = menuFor == app.key, onDismissRequest = { menuFor = null }) {
                             listOf(
                                 "pin to start" to actions.onPin,
                                 "pin to taskbar" to actions.onPinTaskbar,
                                 "open side by side" to actions.onOpenSideBySide,
+                                "hide from list" to actions.onHide,
                                 "app info" to actions.onAppInfo,
                                 "uninstall" to actions.onUninstall,
                             ).forEach { (label, action) ->
@@ -209,7 +266,8 @@ fun AppList(
                 available = groups.keys,
                 onPick = { letter ->
                     jumpOpen = false
-                    headerIndex[letter]?.let { scope.launch { listState.scrollToItem(it) } }
+                    if (letter in collapsed) actions.onToggleGroup(letter)
+                    pendingJump = letter
                 },
                 onDismiss = { jumpOpen = false },
                 modifier = Modifier.fillMaxSize(),

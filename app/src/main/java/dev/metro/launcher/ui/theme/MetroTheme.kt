@@ -14,7 +14,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.metro.launcher.model.LauncherSettings
 import dev.metro.launcher.R
 
 /** Open Sans is an open-licensed humanist sans with the same designer lineage as the classic Metro face. */
@@ -59,9 +62,47 @@ data class MetroPalette(
     val subtle: Color,
     val chrome: Color,
     val showWallpaper: Boolean,
+    val tileOpacity: Float = 1f,
 ) {
-    /** Tiles go slightly see-through when the wallpaper shows behind them. */
-    val tile: Color get() = if (showWallpaper) accent.copy(alpha = 0.82f) else accent
+    /** Default tile colour, made see-through by the tile opacity setting. */
+    val tile: Color get() = tileColor(accent)
+
+    fun tileColor(base: Color): Color = base.copy(alpha = base.alpha * tileOpacity)
+}
+
+/** Layout and behaviour choices from settings that many composables need. */
+@Immutable
+data class MetroLook(
+    val tileGap: Dp = 6.dp,
+    val tileCorner: Dp = 0.dp,
+    val showTileLabels: Boolean = true,
+    val coloredIcons: Boolean = false,
+    /** Multiplies how long a live tile waits between flips. */
+    val flipPace: Float = 1f,
+    val appListIcons: Boolean = true,
+    val appListTextScale: Float = 1f,
+)
+
+val LocalLook = staticCompositionLocalOf { MetroLook() }
+
+fun lookFrom(s: LauncherSettings) = MetroLook(
+    tileGap = s.tileGapDp.dp,
+    tileCorner = s.tileCornerDp.dp,
+    showTileLabels = s.showTileLabels,
+    coloredIcons = s.coloredIcons,
+    flipPace = when (s.flipSpeed) { 0 -> 1.8f; 2 -> 0.55f; else -> 1f },
+    appListIcons = s.appListIcons,
+    appListTextScale = s.appListTextScale,
+)
+
+fun accentFor(s: LauncherSettings): Color = s.customAccent?.let { Color(it.toInt()) } ?: accentAt(s.accentIndex)
+
+/** Theme driven entirely by the user's settings. */
+@Composable
+fun MetroTheme(settings: LauncherSettings, content: @Composable () -> Unit) {
+    MetroTheme(accentFor(settings), settings.lightTheme, settings.showWallpaper, settings.tileOpacity) {
+        CompositionLocalProvider(LocalLook provides lookFrom(settings)) { content() }
+    }
 }
 
 val LocalMetro = staticCompositionLocalOf {
@@ -97,12 +138,13 @@ fun MetroTheme(
     accent: Color,
     light: Boolean = false,
     showWallpaper: Boolean = false,
+    tileOpacity: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     val palette = if (light) {
-        MetroPalette(accent, Color.White, Color.Black, Color(0xFF6E6E6E), Color(0xFFE5E5E5), showWallpaper)
+        MetroPalette(accent, Color.White, Color.Black, Color(0xFF6E6E6E), Color(0xFFE5E5E5), showWallpaper, tileOpacity)
     } else {
-        MetroPalette(accent, Color.Black, Color.White, Color(0xFF8A8A8A), Color(0xFF1F1F1F), showWallpaper)
+        MetroPalette(accent, Color.Black, Color.White, Color(0xFF8A8A8A), Color(0xFF1F1F1F), showWallpaper, tileOpacity)
     }
     val scheme = if (light) {
         lightColorScheme(primary = accent, background = Color.White, surface = Color.White, onSurface = Color.Black)

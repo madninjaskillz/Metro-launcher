@@ -42,7 +42,11 @@ import dev.metro.launcher.model.AppEntry
 import dev.metro.launcher.model.Hinge
 import dev.metro.launcher.model.LauncherSettings
 import dev.metro.launcher.model.PermissionState
+import dev.metro.launcher.model.PinnedTile
 import dev.metro.launcher.model.TileModel
+import dev.metro.launcher.model.TileSize
+import dev.metro.launcher.ui.tiles.Chip
+import dev.metro.launcher.ui.tiles.TileCustomiseSheet
 import dev.metro.launcher.ui.apps.AppList
 import dev.metro.launcher.ui.apps.AppListActions
 import dev.metro.launcher.ui.settings.PermissionTarget
@@ -63,7 +67,13 @@ data class LauncherUi(
     val showSettings: Boolean = false,
     val settings: LauncherSettings = LauncherSettings(),
     val permissions: PermissionState = PermissionState(),
+    val customisingKey: String? = null,
+    val importPreview: ImportPreview? = null,
+    val hiddenApps: List<AppEntry> = emptyList(),
 )
+
+/** What an import found, shown for confirmation before the start screen changes. */
+data class ImportPreview(val tiles: List<PinnedTile>, val detail: String, val error: String?)
 
 data class LauncherCallbacks(
     val onOpenTile: (TileModel) -> Unit = {},
@@ -77,6 +87,15 @@ data class LauncherCallbacks(
     val onCloseSettings: () -> Unit = {},
     val onChangeSettings: ((LauncherSettings) -> LauncherSettings) -> Unit = {},
     val onOpenPermission: (PermissionTarget) -> Unit = {},
+    val onCustomiseTile: (String?) -> Unit = {},
+    val onTileColor: (String, Long?) -> Unit = { _, _ -> },
+    val onTileLabel: (String, String?) -> Unit = { _, _ -> },
+    val onTileSize: (String, TileSize) -> Unit = { _, _ -> },
+    val onSetAppsPaneCollapsed: (Boolean) -> Unit = {},
+    val onUnhide: (String) -> Unit = {},
+    val onPickImportFile: () -> Unit = {},
+    val onApplyImport: (replace: Boolean) -> Unit = {},
+    val onDismissImport: () -> Unit = {},
 )
 
 /** UI state that has to survive rotation and folding, hoisted above the layout switch. */
@@ -112,7 +131,7 @@ fun LauncherScreen(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(if (palette.showWallpaper) Color.Transparent else palette.background),
+            .background(if (palette.showWallpaper) Color.Black.copy(alpha = ui.settings.wallpaperDim) else palette.background),
     ) {
         val mode = layoutModeFor(maxWidth, maxHeight)
         when (mode) {
@@ -121,11 +140,8 @@ fun LauncherScreen(
                     scope.launch { state.pager.animateScrollToPage(0) }
                 }
                 val landscape = maxWidth > maxHeight
-                val columns = when {
-                    landscape -> evenColumns(maxWidth.value - 48, if (ui.settings.denseTiles) 64f else 84f, min = 6)
-                    ui.settings.denseTiles -> 6
-                    else -> 4
-                }
+                val portraitUnit = 390f / ui.settings.phoneColumns
+                val columns = if (landscape) evenColumns(maxWidth.value - 48, portraitUnit, min = 6, max = 16) else ui.settings.phoneColumns
                 HorizontalPager(
                     state = state.pager,
                     beyondViewportPageCount = 1,
@@ -138,7 +154,12 @@ fun LauncherScreen(
                             callbacks = callbacks,
                             columns = columns,
                             scroll = state.tiles,
-                            padding = PaddingValues(start = 12.dp, end = 12.dp, top = bars.calculateTopPadding() + 24.dp, bottom = bars.calculateBottomPadding() + 12.dp),
+                            padding = PaddingValues(
+                                start = ui.settings.startMarginDp.dp,
+                                end = ui.settings.startMarginDp.dp,
+                                top = bars.calculateTopPadding() + 24.dp,
+                                bottom = bars.calculateBottomPadding() + 12.dp,
+                            ),
                             onShowApps = { scope.launch { state.pager.animateScrollToPage(1) } },
                         )
                     } else {
@@ -150,6 +171,7 @@ fun LauncherScreen(
                             actions = callbacks.apps,
                             contentPadding = PaddingValues(top = bars.calculateTopPadding() + 8.dp, bottom = bars.calculateBottomPadding()),
                             modifier = Modifier.fillMaxSize(),
+                            collapsedGroups = ui.settings.collapsedGroups,
                         )
                     }
                 }
@@ -165,7 +187,27 @@ fun LauncherScreen(
                 onChange = callbacks.onChangeSettings,
                 onOpenPermission = callbacks.onOpenPermission,
                 onClose = callbacks.onCloseSettings,
+                hiddenApps = ui.hiddenApps,
+                onUnhide = callbacks.onUnhide,
+                onImport = callbacks.onPickImportFile,
             )
+        }
+
+        val customising = ui.tiles.firstOrNull { it.key == ui.customisingKey }
+        if (customising != null) {
+            BackHandler { callbacks.onCustomiseTile(null) }
+            TileCustomiseSheet(
+                tile = customising,
+                onColor = { callbacks.onTileColor(customising.key, it) },
+                onLabel = { callbacks.onTileLabel(customising.key, it) },
+                onSize = { callbacks.onTileSize(customising.key, it) },
+                onDone = { callbacks.onCustomiseTile(null) },
+            )
+        }
+
+        ui.importPreview?.let { preview ->
+            BackHandler { callbacks.onDismissImport() }
+            ImportDialog(preview, ui.apps + ui.hiddenApps, callbacks.onApplyImport, callbacks.onDismissImport)
         }
     }
 }
@@ -194,22 +236,26 @@ private fun TwoPane(
             }
             Spacer(Modifier.height((hinge.endDp - hinge.startDp).dp))
             AppList(ui.apps, state.apps, ui.query, callbacks.onQueryChange, callbacks.apps,
-                Modifier.fillMaxWidth().weight(1f), PaddingValues(bottom = bottom))
+                Modifier.fillMaxWidth().weight(1f), PaddingValues(bottom = bottom), collapsedGroups = ui.settings.collapsedGroups)
         }
         return
     }
 
+    val collapsedPane = ui.settings.appsPaneCollapsed
     val tilesWidth: Dp
     val gapWidth: Dp
-    if (hinge != null && hinge.separating && hinge.vertical) {
+    if (collapsedPane) {
+        tilesWidth = width - 40.dp
+        gapWidth = 0.dp
+    } else if (hinge != null && hinge.separating && hinge.vertical) {
         tilesWidth = hinge.startDp.dp
         gapWidth = (hinge.endDp - hinge.startDp).dp
     } else {
         tilesWidth = max(width * 0.62f, width - 420.dp)
         gapWidth = 0.dp
     }
-    val dense = if (ui.settings.denseTiles) 60f else 76f
-    val columns = evenColumns(tilesWidth.value - 48, dense)
+    val unit = when (ui.settings.bigScreenTileScale) { 0 -> 56f; 2 -> 96f; else -> 72f }
+    val columns = evenColumns(tilesWidth.value - 48, unit, max = 16)
 
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(tilesWidth).fillMaxHeight()) {
@@ -228,21 +274,34 @@ private fun TwoPane(
             )
         }
         Spacer(Modifier.width(gapWidth))
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(if (palette.showWallpaper) palette.background.copy(alpha = 0.55f) else palette.background),
-        ) {
-            AppList(
-                apps = ui.apps,
-                listState = state.apps,
-                query = ui.query,
-                onQueryChange = callbacks.onQueryChange,
-                actions = callbacks.apps,
-                contentPadding = PaddingValues(top = top + 16.dp, bottom = bottom, end = bars.calculateEndPadding(layoutDir)),
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (collapsedPane) {
+            // The folded-away app list: a slim strip with an arrow to bring it back.
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable { callbacks.onSetAppsPaneCollapsed(false) }
+                    .padding(top = top + 24.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) { CircleArrow(palette.foreground, pointLeft = true, size = 32.dp) }
+        } else {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (palette.showWallpaper) palette.background.copy(alpha = 0.55f) else palette.background),
+            ) {
+                AppList(
+                    apps = ui.apps,
+                    listState = state.apps,
+                    query = ui.query,
+                    onQueryChange = callbacks.onQueryChange,
+                    actions = callbacks.apps.copy(onCollapsePane = { callbacks.onSetAppsPaneCollapsed(true) }),
+                    contentPadding = PaddingValues(top = top + 16.dp, bottom = bottom, end = bars.calculateEndPadding(layoutDir)),
+                    modifier = Modifier.fillMaxSize(),
+                    collapsedGroups = ui.settings.collapsedGroups,
+                )
+            }
         }
     }
 }
@@ -301,6 +360,7 @@ fun StartScreen(
             onMove = callbacks.onMoveTile,
             onResize = callbacks.onResizeTile,
             onUnpin = callbacks.onUnpinTile,
+            onCustomise = { callbacks.onCustomiseTile(it) },
         )
         if (onShowApps != null) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
@@ -311,5 +371,57 @@ fun StartScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ImportDialog(
+    preview: ImportPreview,
+    apps: List<AppEntry>,
+    onApply: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalMetro.current
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .padding(24.dp)
+                .background(palette.chrome)
+                .clickable(enabled = false) {}
+                .padding(20.dp),
+        ) {
+            Text("import", style = MetroType.header, color = palette.foreground)
+            Spacer(Modifier.height(8.dp))
+            when {
+                preview.error != null -> Text("Couldn't read that file: ${preview.error}", style = MetroType.body, color = palette.foreground)
+                preview.tiles.isEmpty() -> Text(
+                    "I couldn't find any tiles for apps installed on this phone in that file. " +
+                        "Send the backup file to the person who maintains Metro so support can be added.",
+                    style = MetroType.body, color = palette.foreground,
+                )
+                else -> {
+                    Text("Found ${preview.tiles.size} tiles (read as ${preview.detail}):", style = MetroType.body, color = palette.foreground)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        preview.tiles.take(12).joinToString("\n") { t ->
+                            val name = t.label ?: apps.firstOrNull { it.key == t.key }?.label ?: t.key
+                            "$name  ·  ${t.size.name.lowercase()}"
+                        } + if (preview.tiles.size > 12) "\n…and ${preview.tiles.size - 12} more" else "",
+                        style = MetroType.caption, color = palette.subtle,
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (preview.tiles.isNotEmpty()) {
+                    Chip("replace start", selected = true) { onApply(true) }
+                    Chip("add to start", selected = false) { onApply(false) }
+                }
+                Chip(if (preview.tiles.isEmpty()) "ok" else "cancel", selected = false, onClick = onDismiss)
+            }
+        }
     }
 }

@@ -58,6 +58,10 @@ import dev.metro.launcher.ui.apps.AppList
 import dev.metro.launcher.ui.apps.AppListActions
 import dev.metro.launcher.ui.system.TaskSwitcher
 import dev.metro.launcher.ui.system.Taskbar
+import dev.metro.launcher.ui.system.TaskbarStyle
+import dev.metro.launcher.ui.ImportPreview
+import dev.metro.launcher.model.PinnedTile
+import androidx.compose.ui.graphics.Brush
 import dev.metro.launcher.ui.theme.MetroTheme
 import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.theme.accentAt
@@ -139,7 +143,7 @@ class ScreenshotTest {
     @Composable
     private fun Launcher(ui: LauncherUi = baseUi, page: Int = 0, hinge: Hinge? = null, accent: Int = 4) {
         CompositionLocalProvider(LocalTileAnimations provides false, LocalPreviewBackFaces provides flipped) {
-            MetroTheme(accentAt(accent), ui.settings.lightTheme) {
+            MetroTheme(ui.settings.copy(accentIndex = accent)) {
                 LauncherScreen(
                     ui = ui,
                     callbacks = LauncherCallbacks(),
@@ -214,6 +218,7 @@ class ScreenshotTest {
                         Text("The Metro taskbar sits along the bottom while you use other apps on the big screen.", style = MetroType.body, color = Color.DarkGray)
                     }
                     Taskbar(
+                        style = TaskbarStyle(glass = false, opacity = 0.96f),
                         pinned = listOf(phone, messaging, mail, browser, photos),
                         recent = listOf(maps, music, mail, settingsApp),
                         foregroundPackage = mail.packageName,
@@ -224,6 +229,78 @@ class ScreenshotTest {
             }
         }
         shot("08_taskbar")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun glassTaskbar() {
+        compose.setContent {
+            MetroTheme(accentAt(4)) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(Color(0xFF0050EF), Color(0xFFAA00FF), Color(0xFFFA6800))),
+                    ),
+                ) {
+                    Text("Glass taskbar", style = MetroType.pivot, color = Color.White, modifier = Modifier.padding(32.dp))
+                    // On a phone the window behind the bar is blurred too; the renderer here can't show that part.
+                    Taskbar(
+                        style = TaskbarStyle(glass = true, opacity = 0.45f, iconSize = 40, centered = false),
+                        pinned = listOf(phone, messaging, mail, browser, photos),
+                        recent = listOf(maps, music),
+                        foregroundPackage = mail.packageName,
+                        onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        shot("12_glass_taskbar")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun collapsedGroups() {
+        compose.setContent {
+            Launcher(page = 1, ui = baseUi.copy(settings = baseUi.settings.copy(collapsedGroups = setOf('a', 'b', 'c', 'f', 'h', 'm', 'n'))))
+        }
+        shot("13_collapsed_groups")
+    }
+
+    @Test
+    @Config(qualifiers = "w851dp-h720dp-xhdpi")
+    fun collapsedAppPane() {
+        compose.setContent { Launcher(ui = baseUi.copy(settings = baseUi.settings.copy(appsPaneCollapsed = true))) }
+        shot("14_unfolded_list_hidden")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun customisedLook() {
+        val custom = baseUi.copy(
+            tiles = tiles.mapIndexed { i, t -> if (i == 1) t.copy(color = Color(0xFFE51400), customLabel = "Calls") else t },
+            settings = baseUi.settings.copy(tileGapDp = 10, tileCornerDp = 12, phoneColumns = 4, showWallpaper = true, tileOpacity = 0.8f),
+        )
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2B5876), Color(0xFF4E4376))))) {
+                Launcher(ui = custom, accent = 3)
+            }
+        }
+        shot("15_customised_rounded")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun customiseSheet() {
+        compose.setContent { Launcher(ui = baseUi.copy(editingKey = phone.key, customisingKey = phone.key)) }
+        shot("16_customise_tile")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun importPreview() {
+        val found = tiles.take(7).map { PinnedTile(it.key, it.size) }
+        compose.setContent { Launcher(ui = baseUi.copy(importPreview = ImportPreview(found, "zip, database", null))) }
+        shot("17_import_preview")
     }
 
     @Test

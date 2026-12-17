@@ -61,12 +61,13 @@ fun TaskSwitcher(
     onCloseAll: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    backgroundAlpha: Float = 0.94f,
 ) {
     val palette = LocalMetro.current
     Box(
         modifier
             .fillMaxSize()
-            .background(palette.background.copy(alpha = 0.94f))
+            .background(palette.background.copy(alpha = backgroundAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .systemBarsPadding(),
     ) {
@@ -155,7 +156,7 @@ private fun TaskCard(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .background(app.tileColor ?: palette.accent)
+                .background(palette.tileColor(app.tileColor ?: palette.accent))
                 .combinedClickable(onClick = { onOpen(app) }, onLongClick = { onOpenSideBySide(app) }),
             contentAlignment = Alignment.Center,
         ) {

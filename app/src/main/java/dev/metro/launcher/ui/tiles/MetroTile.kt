@@ -28,7 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -40,6 +43,7 @@ import dev.metro.launcher.model.AppEntry
 import dev.metro.launcher.model.LiveItem
 import dev.metro.launcher.model.TileModel
 import dev.metro.launcher.model.TileSize
+import dev.metro.launcher.ui.theme.LocalLook
 import dev.metro.launcher.ui.theme.LocalMetro
 import dev.metro.launcher.ui.theme.MetroType
 import kotlinx.coroutines.delay
@@ -58,6 +62,7 @@ val LocalPreviewBackFaces = staticCompositionLocalOf { emptySet<String>() }
 @Composable
 fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     val palette = LocalMetro.current
+    val look = LocalLook.current
     val items = tile.live?.items.orEmpty()
     val animate = LocalTileAnimations.current
     val forcedBack = tile.key in LocalPreviewBackFaces.current
@@ -84,18 +89,21 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
             } else 0
             rotation.snapTo(-90f)
             rotation.animateTo(0f, tween(300, easing = LinearOutSlowInEasing))
-            delay(if (face == 0) 3500L + rnd.nextLong(3000) else 5000L + rnd.nextLong(2000))
+            val wait = if (face == 0) 3500L + rnd.nextLong(3000) else 5000L + rnd.nextLong(2000)
+            delay((wait * look.flipPace).toLong())
         }
     }
 
     val shown = if (forcedBack && items.isNotEmpty()) 1 else face
-    val background = tile.app?.tileColor ?: palette.tile
+    val background = palette.tileColor(tile.color ?: tile.app?.tileColor ?: palette.accent)
+    val shape = if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape
     Box(
         modifier
             .graphicsLayer {
                 rotationX = rotation.value
                 cameraDistance = 14f * density
             }
+            .clip(shape)
             .background(background)
             .clipToBounds(),
     ) {
@@ -110,9 +118,10 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
 
 @Composable
 fun AppGlyph(app: AppEntry?, size: Dp, modifier: Modifier = Modifier) {
+    val bitmap = if (LocalLook.current.coloredIcons) app?.icon ?: app?.mono else app?.mono ?: app?.icon
     when {
-        app?.icon != null -> Image(
-            bitmap = app.icon,
+        bitmap != null -> Image(
+            bitmap = bitmap,
             contentDescription = null,
             modifier = modifier.size(size),
             contentScale = ContentScale.Fit,
@@ -150,14 +159,16 @@ private fun TileFront(tile: TileModel) {
                         Text(countText(count), style = MetroType.count, color = Color.White)
                     }
                 }
-                Text(
-                    text = tile.label,
-                    style = MetroType.tileLabel,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
-                )
+                if (LocalLook.current.showTileLabels) {
+                    Text(
+                        text = tile.label,
+                        style = MetroType.tileLabel,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                    )
+                }
             }
         }
     }
@@ -188,14 +199,16 @@ private fun TileBack(tile: TileModel, item: LiveItem) {
                 Text(item.text, style = MetroType.tileText, color = Color.White.copy(alpha = 0.85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(
-            text = tile.label,
-            style = MetroType.tileLabel,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 40.dp, bottom = 6.dp),
-        )
+        if (LocalLook.current.showTileLabels) {
+            Text(
+                text = tile.label,
+                style = MetroType.tileLabel,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 40.dp, bottom = 6.dp),
+            )
+        }
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             AppGlyph(tile.app, 16.dp)
             if (count > 0) Text(" ${countText(count)}", style = MetroType.tileLabel, color = Color.White)

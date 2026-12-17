@@ -27,7 +27,10 @@ import dev.metro.launcher.ui.LauncherScrollState
 import dev.metro.launcher.ui.apps.AppListActions
 import dev.metro.launcher.ui.settings.PermissionTarget
 import dev.metro.launcher.ui.theme.MetroTheme
-import dev.metro.launcher.ui.theme.accentAt
+import dev.metro.launcher.ui.tiles.LocalTileAnimations
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -73,14 +76,19 @@ class MainActivity : ComponentActivity() {
                 if (ui.settings.showWallpaper) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             }
-            val callbacks = remember { callbacks() }
-            MetroTheme(accentAt(ui.settings.accentIndex), ui.settings.lightTheme, ui.settings.showWallpaper) {
-                LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) vm.importFrom(uri)
+            }
+            val callbacks = remember { callbacks { picker.launch(arrayOf("*/*")) } }
+            MetroTheme(ui.settings) {
+                CompositionLocalProvider(LocalTileAnimations provides ui.settings.liveTiles) {
+                    LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
+                }
             }
         }
     }
 
-    private fun callbacks() = LauncherCallbacks(
+    private fun callbacks(pickImportFile: () -> Unit) = LauncherCallbacks(
         onOpenTile = vm::openTile,
         onStartEdit = vm::startEdit,
         onExitEdit = vm::exitEdit,
@@ -95,8 +103,20 @@ class MainActivity : ComponentActivity() {
             onOpenSideBySide = vm::launchSideBySide,
             onAppInfo = { AppLauncher.appInfo(this, it.packageName) },
             onUninstall = { AppLauncher.uninstall(this, it.packageName) },
+            onHide = vm::hide,
             onOpenSettings = vm::openSettings,
+            onToggleGroup = vm::toggleGroup,
+            onSetAllCollapsed = vm::setCollapsedGroups,
         ),
+        onCustomiseTile = vm::customise,
+        onTileColor = vm::setTileColor,
+        onTileLabel = vm::setTileLabel,
+        onTileSize = vm::setTileSize,
+        onSetAppsPaneCollapsed = vm::setAppsPaneCollapsed,
+        onUnhide = vm::unhide,
+        onPickImportFile = pickImportFile,
+        onApplyImport = vm::applyImport,
+        onDismissImport = vm::dismissImport,
         onCloseSettings = vm::closeSettings,
         onChangeSettings = vm::changeSettings,
         onOpenPermission = { target ->

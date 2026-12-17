@@ -13,7 +13,8 @@ import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.RecentApps
 import dev.metro.launcher.ui.system.TaskSwitcher
 import dev.metro.launcher.ui.theme.MetroTheme
-import dev.metro.launcher.ui.theme.accentAt
+import android.os.Build
+import android.view.WindowManager
 
 /** The task switcher, opened from the taskbar or by the launcher. */
 class RecentsActivity : ComponentActivity() {
@@ -21,13 +22,21 @@ class RecentsActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         RecentApps.seedFromUsageStats(this)
+        // Glass: blur whatever app is behind the switcher (Android 12+, when the phone allows it).
+        val glass = LauncherStore.settings.value.taskbarGlass
+        if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && windowManager.isCrossWindowBlurEnabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.apply { blurBehindRadius = (40 * resources.displayMetrics.density).toInt() }
+        }
+        val blurred = glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && windowManager.isCrossWindowBlurEnabled
         setContent {
             val settings by LauncherStore.settings.collectAsStateWithLifecycle()
             val apps by AppCatalog.apps.collectAsStateWithLifecycle()
             val recent by RecentApps.packages.collectAsStateWithLifecycle()
             val entries = remember(apps, recent) { recent.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } } }
-            MetroTheme(accentAt(settings.accentIndex), settings.lightTheme) {
+            MetroTheme(settings) {
                 TaskSwitcher(
+                    backgroundAlpha = if (blurred) 0.55f else 0.94f,
                     recent = entries,
                     onOpen = {
                         finish()

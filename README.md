@@ -4,9 +4,13 @@ An Android home screen inspired by the Metro design language of Windows Phone 8:
 tiles, a scrolling start screen, an alphabetical app list with a letter jump grid, and light
 Open Sans type. It uses no Microsoft fonts, icons or branding.
 
-| Phone | Unfolded | Taskbar | Task switcher |
+| Phone | Unfolded | Customised | Collapsed list |
 | --- | --- | --- | --- |
-| ![](screenshots/01_phone_start.png) | ![](screenshots/06_unfolded_two_pane.png) | ![](screenshots/08_taskbar.png) | ![](screenshots/09_task_switcher.png) |
+| ![](screenshots/01_phone_start.png) | ![](screenshots/06_unfolded_two_pane.png) | ![](screenshots/15_customised_rounded.png) | ![](screenshots/13_collapsed_groups.png) |
+
+| Glass taskbar | Task switcher |
+| --- | --- |
+| ![](screenshots/12_glass_taskbar.png) | ![](screenshots/09_task_switcher.png) |
 
 ## What it does
 
@@ -23,8 +27,24 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   posture. Scroll positions, edit mode and search survive the switch.
 - **Taskbar and task switcher.** Replacing the stock launcher removes the system taskbar and
   recents screen on many phones, so Metro brings its own (see below).
-- Accent colours, light or dark background, wallpaper behind tiles, and denser tiles, under
-  settings (the gear in the app list).
+- **Customisation** (the gear at the top of the app list): accent colour (20 presets or any hue),
+  dark or light, wallpaper behind tiles with adjustable dimming, 4/6/8 columns on a phone, tile
+  size on big screens, tile spacing, rounded corners, tile opacity, side margins, tile names on or
+  off, white glyphs or apps' own colourful icons, live tile flipping and its speed, app list icons
+  and text size, and every taskbar option below. Each tile can also get its own colour, name and
+  size: press and hold it, then tap the pencil. Apps can be hidden from the list.
+- **Collapsible app list.** Tap a letter group to fold it, or fold them all from the top bar; a
+  folded group shows how many apps it holds. On a big screen the › arrow folds the whole list away
+  so the tiles take the full width.
+- **Glass taskbar.** A translucent bar with real background blur on Android 12+ (when the phone has
+  window blur on; battery saver turns it off), falling back to a frosted tint. Blur, opacity, icon
+  size, alignment and how many recent apps it shows are all adjustable, and it can be shown on
+  small screens too. The task switcher blurs the app behind it as well.
+- **Import from Launcher 10.** Settings → import → pick a Launcher 10 backup file. Launcher 10
+  doesn't publish its backup format, so the importer reads zip, database, JSON and XML files
+  generically, looking for installed apps with sizes, colours, names and positions. It shows what it
+  found before replacing or adding to your start screen. If it finds nothing in a real backup, the
+  format needs a specific reader: open an issue with the file.
 
 ## Setting it up
 

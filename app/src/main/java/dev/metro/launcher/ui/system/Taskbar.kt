@@ -16,7 +16,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -39,30 +41,63 @@ fun Taskbar(
     onAppSideBySide: (AppEntry) -> Unit,
     onTaskView: () -> Unit,
     modifier: Modifier = Modifier,
+    style: TaskbarStyle = TaskbarStyle(),
 ) {
     val palette = LocalMetro.current
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .background(palette.chrome.copy(alpha = 0.96f))
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BarButton(onClick = onStart, description = "Start") { StartGlyph(palette.foreground) }
-        Spacer(Modifier.width(6.dp))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            pinned.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, onApp, onAppSideBySide) }
-            val extra = recent.filter { r -> pinned.none { it.packageName == r.packageName } }.take(4)
-            if (pinned.isNotEmpty() && extra.isNotEmpty()) {
-                Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(26.dp).background(palette.subtle))
-            }
-            extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, onApp, onAppSideBySide) }
+    val base = palette.chrome
+    // Glass: a see-through tint with a lighter sheen at the top edge and a hairline highlight.
+    // Behind it the window itself is blurred where the phone supports it.
+    val background = if (style.glass) {
+        Modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    lerp(base, Color.White, 0.18f).copy(alpha = style.opacity * 0.9f),
+                    base.copy(alpha = style.opacity),
+                ),
+            ),
+        )
+    } else {
+        Modifier.background(base.copy(alpha = maxOf(style.opacity, 0.85f)))
+    }
+    val barHeight = (style.iconSize + 16).dp
+    Box(modifier.fillMaxWidth().height(barHeight).then(background)) {
+        if (style.glass) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.22f)))
         }
-        Spacer(Modifier.width(6.dp))
-        BarButton(onClick = onTaskView, description = "Task switcher") { TaskViewGlyph(palette.foreground) }
+        Row(
+            Modifier.fillMaxWidth().height(barHeight).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BarButton(onClick = onStart, description = "Start") { StartGlyph(palette.foreground) }
+            Spacer(Modifier.width(6.dp))
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = if (style.centered) Arrangement.Center else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                pinned.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide) }
+                val extra = if (style.showRecents) {
+                    recent.filter { r -> pinned.none { it.packageName == r.packageName } }.take(style.recentCount)
+                } else emptyList()
+                if (pinned.isNotEmpty() && extra.isNotEmpty()) {
+                    Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height((style.iconSize * 0.7f).dp).background(palette.subtle))
+                }
+                extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide) }
+            }
+            Spacer(Modifier.width(6.dp))
+            BarButton(onClick = onTaskView, description = "Task switcher") { TaskViewGlyph(palette.foreground) }
+        }
     }
 }
+
+data class TaskbarStyle(
+    val glass: Boolean = true,
+    val opacity: Float = 0.45f,
+    val iconSize: Int = 36,
+    val centered: Boolean = true,
+    val showRecents: Boolean = true,
+    val recentCount: Int = 4,
+)
 
 @Composable
 private fun BarButton(onClick: () -> Unit, description: String, content: @Composable () -> Unit) {
@@ -77,6 +112,7 @@ private fun BarButton(onClick: () -> Unit, description: String, content: @Compos
 private fun TaskbarApp(
     app: AppEntry,
     active: Boolean,
+    iconSize: Int,
     onApp: (AppEntry) -> Unit,
     onAppSideBySide: (AppEntry) -> Unit,
 ) {
@@ -84,13 +120,13 @@ private fun TaskbarApp(
     Box(
         Modifier
             .padding(horizontal = 3.dp)
-            .size(46.dp)
+            .size((iconSize + 10).dp)
             .combinedClickable(onClick = { onApp(app) }, onLongClick = { onAppSideBySide(app) })
             .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(36.dp).background(app.tileColor ?: palette.accent), contentAlignment = Alignment.Center) {
-            AppGlyph(app, 24.dp)
+        Box(Modifier.size(iconSize.dp).background(palette.tileColor(app.tileColor ?: palette.accent)), contentAlignment = Alignment.Center) {
+            AppGlyph(app, (iconSize * 0.66f).dp)
         }
         if (active) {
             Box(

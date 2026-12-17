@@ -5,8 +5,14 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.ContextThemeWrapper
+import androidx.activity.ComponentDialog
+import dev.metro.launcher.R
+import dev.metro.launcher.ui.system.TaskbarStyle
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -17,11 +23,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.metro.launcher.MainActivity
 import dev.metro.launcher.RecentsActivity
 import dev.metro.launcher.data.AppCatalog
@@ -30,7 +34,6 @@ import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.RecentApps
 import dev.metro.launcher.ui.system.Taskbar
 import dev.metro.launcher.ui.theme.MetroTheme
-import dev.metro.launcher.ui.theme.accentAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,7 +55,9 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var bar: ComposeView? = null
+    private var dialog: ComponentDialog? = null
+    private val blurAvailable = MutableStateFlow(false)
+    private var blurListener: java.util.function.Consumer<Boolean>? = null
     private var homeInFront = true
     private var switcherInFront = false
     private var keyboardOpen = false
@@ -132,18 +137,27 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     }
 
     private fun updateVisibility() {
-        val show = LauncherStore.settings.value.taskbarEnabled && isLargeScreen() &&
+        val settings = LauncherStore.settings.value
+        val show = settings.taskbarEnabled && (settings.taskbarOnPhone || isLargeScreen()) &&
             !homeInFront && !switcherInFront && !keyboardOpen
-        bar?.visibility = if (show) View.VISIBLE else View.GONE
+        val d = dialog ?: return
+        applyBlur()
+        if (show && !d.isShowing) d.show() else if (!show && d.isShowing) d.hide()
+    }
+
+    /** Real background blur behind the bar (Android 12+, when the phone has window blur on). */
+    private fun applyBlur() {
+        val window = dialog?.window ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val s = LauncherStore.settings.value
+        val px = if (s.taskbarGlass && blurAvailable.value) (s.taskbarBlurDp * resources.displayMetrics.density).toInt() else 0
+        window.setBackgroundBlurRadius(px)
     }
 
     private fun addBar() {
-        if (bar != null) return
-        val wm = getSystemService(WindowManager::class.java)
-        val view = ComposeView(this).apply {
-            setViewTreeLifecycleOwner(this@TaskbarService)
-            setViewTreeSavedStateRegistryOwner(this@TaskbarService)
-            visibility = View.GONE
+        if (dialog != null) return
+        val themed = ContextThemeWrapper(this, R.style.Theme_Metro_Overlay)
+        val view = ComposeView(themed).apply {
             setContent {
                 val settings by LauncherStore.settings.collectAsStateWithLifecycle()
                 val apps by AppCatalog.apps.collectAsStateWithLifecycle()
@@ -151,12 +165,14 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 val pins by LauncherStore.taskbar.collectAsStateWithLifecycle()
                 val recent by RecentApps.packages.collectAsStateWithLifecycle()
                 val foreground by RecentApps.foreground.collectAsStateWithLifecycle()
+                val blurOn by blurAvailable.collectAsStateWithLifecycle()
                 val pinnedApps = remember(apps, pins, tiles) {
                     val pkgs = pins ?: tiles.orEmpty().mapNotNull { t -> apps.firstOrNull { it.key == t.key }?.packageName }.distinct().take(5)
                     pkgs.mapNotNull { p -> apps.firstOrNull { it.packageName == p } }
                 }
                 val recentApps = remember(apps, recent) { recent.mapNotNull { p -> apps.firstOrNull { it.packageName == p } } }
-                MetroTheme(accentAt(settings.accentIndex), settings.lightTheme) {
+                val glassBlurred = settings.taskbarGlass && blurOn && settings.taskbarBlurDp > 0
+                MetroTheme(settings) {
                     Taskbar(
                         pinned = pinnedApps,
                         recent = recentApps,
@@ -170,19 +186,45 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                             )
                         },
+                        style = TaskbarStyle(
+                            glass = settings.taskbarGlass,
+                            // Without real blur, a thicker tint keeps text behind the bar from showing through.
+                            opacity = if (settings.taskbarGlass && !glassBlurred) maxOf(settings.taskbarOpacity, 0.75f) else settings.taskbarOpacity,
+                            iconSize = settings.taskbarIconDp,
+                            centered = settings.taskbarCentered,
+                            showRecents = settings.taskbarShowRecents,
+                            recentCount = settings.taskbarRecentCount,
+                        ),
                     )
                 }
             }
         }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.BOTTOM }
-        wm.addView(view, params)
-        bar = view
+        // A dialog window (typed as an accessibility overlay) is used rather than a bare view,
+        // because only a Window can ask the system to blur what is behind it.
+        val d = ComponentDialog(themed)
+        d.setContentView(view)
+        d.setCancelable(false)
+        d.window?.apply {
+            setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setFormat(PixelFormat.TRANSLUCENT)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            decorView.setPadding(0, 0, 0, 0)
+        }
+        dialog = d
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wm = getSystemService(WindowManager::class.java)
+            blurAvailable.value = wm.isCrossWindowBlurEnabled
+            val listener = java.util.function.Consumer<Boolean> { enabled ->
+                blurAvailable.value = enabled
+                applyBlur()
+            }
+            wm.addCrossWindowBlurEnabledListener(mainExecutor, listener)
+            blurListener = listener
+        }
         updateVisibility()
     }
 
@@ -190,8 +232,11 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 
     override fun onDestroy() {
         scope.cancel()
-        bar?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
-        bar = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            blurListener?.let { getSystemService(WindowManager::class.java).removeCrossWindowBlurEnabledListener(it) }
+        }
+        runCatching { dialog?.dismiss() }
+        dialog = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         super.onDestroy()
     }
