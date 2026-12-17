@@ -415,6 +415,21 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w851dp-h720dp-xhdpi")
+    fun glassAppList() {
+        compose.setContent {
+            Launcher(ui = baseUi.copy(appsSlideOpen = true, settings = baseUi.settings.copy(appsPaneCollapsed = true, tileGlass = true, tileCornerDp = 10)))
+        }
+        repeat(6) {
+            compose.onRoot().captureRoboImage("build/acrylic-warmup.png")
+            compose.mainClock.advanceTimeBy(100)
+            Thread.sleep(50)
+            compose.waitForIdle()
+        }
+        shot("26_glass_app_list")
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     fun wideSlideInAppList() {
         compose.setContent {

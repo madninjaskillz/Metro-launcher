@@ -460,9 +460,28 @@ fun Modifier.tileSquare(app: AppEntry, maxCorner: Dp = 12.dp): Modifier {
     val palette = LocalMetro.current
     val look = LocalLook.current
     val base = LocalTileColors.current[app.key] ?: tileColorFor(app, look.colorsFromIcons, palette.accent)
+    return colorSquare(base, maxCorner)
+}
+
+/**
+ * A square of [base] in the tile style. With glass on it's a see-through tint with a glass rim,
+ * showing whatever is behind it (the blurred tiles behind the slide-out list, or the wallpaper),
+ * since these squares sit on many different backgrounds.
+ */
+@Composable
+fun Modifier.colorSquare(base: Color, maxCorner: Dp = 12.dp): Modifier {
+    val palette = LocalMetro.current
+    val look = LocalLook.current
     val corner = minOf(look.tileCorner, maxCorner)
     val shape = if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape
+    if (!look.glass) return this.clip(shape).background(palette.tileColor(base))
+    val tint = look.glassTint.coerceIn(0.25f, 0.85f)
     return this
         .clip(shape)
-        .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(palette.tileColor(base)))
+        .drawBehind {
+            drawRect(base.copy(alpha = tint))
+            if (look.liquidGlass) drawLiquidRim(corner.toPx())
+            else drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.6f))
+        }
+        .then(if (look.liquidGlass) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), shape))
 }

@@ -55,6 +55,7 @@ import dev.metro.launcher.ui.theme.LocalMetro
 import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.AppGlyph
 import dev.metro.launcher.ui.tiles.tileSquare
+import dev.metro.launcher.ui.tiles.colorSquare
 
 private const val JUMP_LETTERS = "#abcdefghijklmnopqrstuvwxyz"
 
@@ -246,7 +247,7 @@ fun AppList(
                         Box(
                             Modifier
                                 .size(48.dp)
-                                .background(palette.accent)
+                                .colorSquare(palette.accent)
                                 .clickable { jumpOpen = true },
                         ) {
                             Text(
