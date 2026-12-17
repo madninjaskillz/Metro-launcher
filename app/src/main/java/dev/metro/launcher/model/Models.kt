@@ -165,6 +165,10 @@ data class LauncherSettings(
     val tiltGlow: Boolean = true,
     /** The wallpaper shifts very slightly against the tiles as the phone tilts. */
     val parallax: Boolean = true,
+    /** Take the accent colour from the wallpaper. */
+    val accentFromWallpaper: Boolean = false,
+    /** Light vibration ticks on long-press, drags and snaps. */
+    val haptics: Boolean = true,
     /** Package of the icon pack used for tile icons, or null for the apps' own icons. */
     val iconPack: String? = null,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */

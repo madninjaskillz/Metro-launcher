@@ -59,6 +59,27 @@ object LauncherStore {
         prefs.edit { putString("settings", encodeSettings(s).toString()) }
     }
 
+    /** Everything Metro keeps, as one JSON document, for backups. */
+    fun backup(): String = JSONObject().apply {
+        put("format", "metro-backup")
+        put("version", 1)
+        put("tiles", tilesToJson(_tiles.value.orEmpty()))
+        put("settings", encodeSettings(_settings.value))
+        _taskbar.value?.let { put("taskbar", JSONArray(it)) }
+    }.toString(2)
+
+    /** Restores a [backup]. False (changing nothing) if [json] isn't a Metro backup. */
+    fun restore(json: String): Boolean {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return false
+        if (o.optString("format") != "metro-backup") return false
+        val tiles = o.optJSONArray("tiles")?.let { tilesFromJson(it) } ?: return false
+        val settings = o.optJSONObject("settings")?.let { decodeSettings(it.toString()) } ?: _settings.value
+        setTiles(tiles)
+        o.optJSONArray("taskbar")?.let { arr -> setTaskbar((0 until arr.length()).map { arr.getString(it) }) }
+        updateSettings { settings }
+        return true
+    }
+
     internal fun encodeTiles(tiles: List<PinnedTile>): String = tilesToJson(tiles).toString()
 
     private fun tilesToJson(tiles: List<PinnedTile>): JSONArray = JSONArray().apply {
@@ -114,6 +135,8 @@ object LauncherStore {
         put("appListDim", s.appListDim.toDouble())
         put("tiltGlow", s.tiltGlow)
         put("parallax", s.parallax)
+        put("accentFromWallpaper", s.accentFromWallpaper)
+        put("haptics", s.haptics)
         s.iconPack?.let { put("iconPack", it) }
         put("photoTile", s.photoTile)
         put("glassTint", s.glassTint.toDouble())
@@ -168,6 +191,8 @@ object LauncherStore {
             appListDim = f("appListDim", d.appListDim),
             tiltGlow = o.optBoolean("tiltGlow", d.tiltGlow),
             parallax = o.optBoolean("parallax", d.parallax),
+            accentFromWallpaper = o.optBoolean("accentFromWallpaper", d.accentFromWallpaper),
+            haptics = o.optBoolean("haptics", d.haptics),
             iconPack = o.optString("iconPack", "").ifBlank { null },
             photoTile = o.optBoolean("photoTile", d.photoTile),
             glassTint = f("glassTint", d.glassTint),

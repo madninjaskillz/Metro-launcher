@@ -63,6 +63,8 @@ fun SettingsPane(
     onImport: () -> Unit = {},
     onWallpaper: (WallpaperSource) -> Unit = {},
     initialTab: Int = 0,
+    onBackup: () -> Unit = {},
+    onRestore: () -> Unit = {},
 ) {
     val palette = LocalMetro.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
@@ -102,6 +104,7 @@ fun SettingsPane(
                 when (tab) {
                     0 -> {
             Section("colours")
+            Toggle("accent from wallpaper", settings.accentFromWallpaper) { v -> onChange { it.copy(accentFromWallpaper = v, customAccent = if (v) null else it.customAccent) } }
             Choice("theme", listOf("dark", "light"), if (settings.lightTheme) 1 else 0) { i -> onChange { it.copy(lightTheme = i == 1) } }
             Label("accent colour")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,6 +316,16 @@ fun SettingsPane(
             PermissionRow("recent app history", "Usage access, so the task switcher knows what you used before it was turned on.", permissions.usageAccess) {
                 onOpenPermission(PermissionTarget.UsageAccess)
             }
+
+            Section("backup")
+            Caption("Save your tiles, drawers, taskbar and settings to a file, to restore after a reinstall or on a new phone.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("save backup", selected = true, onClick = onBackup)
+                Chip("restore backup", selected = false, onClick = onRestore)
+            }
+
+            Section("feel")
+            Toggle("vibrate lightly on long-press, drags and snaps", settings.haptics) { v -> onChange { it.copy(haptics = v) } }
 
             Section("import")
             Text(

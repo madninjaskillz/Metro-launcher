@@ -178,6 +178,7 @@ private fun TaskbarApp(
     val palette = LocalMetro.current
     val density = LocalDensity.current
     var menuOpen by remember { mutableStateOf(false) }
+    val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val slotPx = with(density) { (iconSize + 16).dp.toPx() }
@@ -196,13 +197,18 @@ private fun TaskbarApp(
             .size((iconSize + 10).dp)
             .pointerInput(app.key, pinnedIndex, pinnedCount) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragging = true },
+                    onDragStart = {
+                        dragging = true
+                        haptics.press()
+                    },
                     onDrag = { change, amount ->
                         change.consume()
                         if (pinned) {
                             val min = -pinnedIndex * slotPx
                             val max = (pinnedCount - 1 - pinnedIndex) * slotPx
+                            val before = (dragX / slotPx).roundToInt()
                             dragX = (dragX + amount.x).coerceIn(min, max)
+                            if ((dragX / slotPx).roundToInt() != before) haptics.tick()
                         }
                     },
                     onDragEnd = {

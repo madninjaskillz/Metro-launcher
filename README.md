@@ -83,6 +83,14 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Start menu over any app.** Tap start on the taskbar to open a start menu over whatever app is
   open, showing either your tiles or the app list (switch with *tiles* / *apps* at the top); tap start again, tap outside or press back to close it. Press
   and hold start to go to the home screen.
+- **Drag to resize.** In edit mode (press and hold a tile), drag the arrow handle in the corner to
+  grow or shrink the tile one grid step at a time. A tap on the handle still cycles the preset sizes.
+- **Haptics.** Light ticks when you pick up a tile, move or resize it, drag taskbar icons and when
+  the app list settles. Turn them off under settings → system → feel.
+- **Accent from wallpaper.** Settings → look → colours can take the accent from your wallpaper's
+  most colourful shade, and follows it when the wallpaper changes (a custom accent still wins).
+- **Backup and restore.** Settings → system → backup saves tiles, settings and the taskbar to a
+  JSON file you choose, and restores from one.
 - **Import from Launcher 10.** Settings → import → pick a Launcher 10 backup file, or share the
   backup to "Import into Metro" from Launcher 10 or a file manager. Launcher 10
   doesn't publish its backup format, so the importer reads zip, database, JSON and XML files

@@ -16,6 +16,7 @@ import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.GlassBackdrop
 import dev.metro.launcher.data.RecentPhotos
 import dev.metro.launcher.data.IconPacks
+import dev.metro.launcher.data.WallpaperAccent
 import dev.metro.launcher.data.AppCatalog
 import dev.metro.launcher.ui.settings.WallpaperSource
 import kotlinx.coroutines.Dispatchers
@@ -115,11 +116,30 @@ class MainActivity : ComponentActivity() {
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) vm.importFrom(uri)
             }
+            val backupSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                if (uri != null) lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { contentResolver.openOutputStream(uri)?.use { it.write(LauncherStore.backup().toByteArray()) } != null }.getOrDefault(false)
+                    }
+                    Toast.makeText(this@MainActivity, if (ok) "Backup saved" else "Couldn't save the backup", Toast.LENGTH_SHORT).show()
+                }
+            }
+            val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) lifecycleScope.launch {
+                    val text = withContext(Dispatchers.IO) {
+                        runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
+                    }
+                    val ok = text != null && LauncherStore.restore(text)
+                    Toast.makeText(this@MainActivity, if (ok) "Backup restored" else "That isn't a Metro backup", Toast.LENGTH_SHORT).show()
+                }
+            }
             val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                 if (uri != null) setWallpaperFrom(uri)
             }
             val callbacks = remember {
                 callbacks(
+                    backup = { backupSaver.launch("metro-backup-${java.time.LocalDate.now()}.json") },
+                    restore = { backupPicker.launch(arrayOf("application/json", "text/*", "*/*")) },
                     pickImportFile = { picker.launch(arrayOf("*/*")) },
                     pickPhoto = {
                         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -157,7 +177,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun callbacks(pickImportFile: () -> Unit, pickPhoto: () -> Unit) = LauncherCallbacks(
+    private fun callbacks(backup: () -> Unit, restore: () -> Unit, pickImportFile: () -> Unit, pickPhoto: () -> Unit) = LauncherCallbacks(
+        onBackup = backup,
+        onRestore = restore,
         onOpenTile = vm::openTile,
         onStartEdit = vm::startEdit,
         onExitEdit = vm::exitEdit,
@@ -286,6 +308,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         LauncherStore.settings.value.let { if (it.tiltGlow || it.parallax) tiltSensor.start() }
         vm.playEntrance()
+        runCatching { WallpaperAccent.start(this) }
         // While home is in front, apps opened from it get the shrink-into-start animation: towards
         // the taskbar's start button at the bottom left when the bar is showing, else bottom centre.
         AppLauncher.homeTransition = {

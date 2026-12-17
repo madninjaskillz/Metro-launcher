@@ -6,6 +6,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -90,6 +92,7 @@ data class MetroLook(
     val tileIconScale: Float = 1f,
     val tiltGlow: Boolean = true,
     val parallax: Boolean = true,
+    val haptics: Boolean = true,
 )
 
 val LocalLook = staticCompositionLocalOf { MetroLook() }
@@ -110,6 +113,7 @@ fun lookFrom(s: LauncherSettings) = MetroLook(
     tileIconScale = s.tileIconScale,
     tiltGlow = s.tiltGlow,
     parallax = s.parallax,
+    haptics = s.haptics,
 )
 
 fun accentFor(s: LauncherSettings): Color = s.customAccent?.let { Color(it.toInt()) } ?: accentAt(s.accentIndex)
@@ -117,7 +121,9 @@ fun accentFor(s: LauncherSettings): Color = s.customAccent?.let { Color(it.toInt
 /** Theme driven entirely by the user's settings. */
 @Composable
 fun MetroTheme(settings: LauncherSettings, content: @Composable () -> Unit) {
-    MetroTheme(accentFor(settings), settings.lightTheme, settings.showWallpaper, settings.tileOpacity) {
+    val fromWallpaper by dev.metro.launcher.data.WallpaperAccent.color.collectAsState()
+    val accent = fromWallpaper?.takeIf { settings.accentFromWallpaper && settings.customAccent == null }?.let { Color(it) } ?: accentFor(settings)
+    MetroTheme(accent, settings.lightTheme, settings.showWallpaper, settings.tileOpacity) {
         CompositionLocalProvider(LocalLook provides lookFrom(settings)) { content() }
     }
 }

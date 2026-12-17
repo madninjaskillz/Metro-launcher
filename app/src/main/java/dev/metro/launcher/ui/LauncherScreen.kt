@@ -142,6 +142,8 @@ data class LauncherCallbacks(
     val onSetAppsPaneCollapsed: (Boolean) -> Unit = {},
     val onUnhide: (String) -> Unit = {},
     val onPickImportFile: () -> Unit = {},
+    val onBackup: () -> Unit = {},
+    val onRestore: () -> Unit = {},
     val onWallpaper: (dev.metro.launcher.ui.settings.WallpaperSource) -> Unit = {},
     val onApplyImport: (replace: Boolean) -> Unit = {},
     val onDismissImport: () -> Unit = {},
@@ -293,6 +295,8 @@ fun LauncherScreen(
                 onUnhide = callbacks.onUnhide,
                 onImport = callbacks.onPickImportFile,
                 onWallpaper = callbacks.onWallpaper,
+                onBackup = callbacks.onBackup,
+                onRestore = callbacks.onRestore,
             )
         }
 
@@ -423,6 +427,7 @@ private fun SlideOverAppList(
     val layoutDir = LocalLayoutDirection.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
     val panelWidth = minOf(420.dp, width * 0.5f)
     val panelPx = with(density) { panelWidth.toPx() }
     // A second swipe widens the list to two columns, when the screen has room for it.
@@ -432,6 +437,7 @@ private fun SlideOverAppList(
     val progress = remember { Animatable(if (ui.appsSlideOpen) (if (ui.appsSlideWide) maxStage else 1f) else 0f) }
     fun currentWidthPx(p: Float) = panelPx + (widePx - panelPx) * (p - 1f).coerceIn(0f, 1f)
     fun settleTo(stage: Float) {
+        haptics.settle()
         scope.launch { progress.animateTo(stage, spring(dampingRatio = 0.82f, stiffness = 420f)) }
         callbacks.onSlideApps(stage > 0f)
     }
@@ -654,6 +660,7 @@ fun StartScreen(
             onCustomise = { callbacks.onCustomiseTile(it) },
             openDrawerKey = ui.openDrawerKey,
             onOpenChild = callbacks.onOpenChild,
+            onSetSize = callbacks.onTileSize,
         ) }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val available = maxWidth.value

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -95,8 +96,11 @@ fun TileGrid(
     /** The drawer that is open, if any: its tiles show in a band just below the drawer's rows. */
     openDrawerKey: String? = null,
     onOpenChild: (TileModel) -> Unit = {},
+    /** Set a tile to an exact size, from dragging its resize handle. */
+    onSetSize: (String, TileSize) -> Unit = { _, _ -> },
 ) {
     val palette = LocalMetro.current
+    val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
     val entrance = LocalTileEntrance.current
     val openDrawerIndex = if (editingKey == null) tiles.indexOfFirst { it.key == openDrawerKey && it.isDrawer } else -1
@@ -193,6 +197,7 @@ fun TileGrid(
                             else -> {
                                 // Long press: lift the tile and follow the finger until it lets go.
                                 if (hitKey == null || hit == null) return@awaitEachGesture
+                                haptics.press()
                                 onStartEdit(hitKey)
                                 val (tl, _) = rectOf(currentPacked.placements[hit], currentStep, currentGap)
                                 val grab = down.position - tl
@@ -206,7 +211,10 @@ fun TileGrid(
                                     dragTopLeft = change.position - grab
                                     val from = currentTiles.indexOfFirst { it.key == hitKey }
                                     val target = hitTest(change.position)
-                                    if (from >= 0 && target != null && target != from) onMove(from, target)
+                                    if (from >= 0 && target != null && target != from) {
+                                        onMove(from, target)
+                                        haptics.tick()
+                                    }
                                 }
                                 draggingKey = null
                             }
@@ -241,6 +249,7 @@ fun TileGrid(
                 val p = packed.placements.getOrNull(index)
                 if (p != null) key(tile.key) {
                     val isEditing = editingKey == tile.key
+                    val sizeNow by rememberUpdatedState(tile.size)
                     val isDragging = draggingKey == tile.key
                     val shifted = boundaryRow != null && p.y >= boundaryRow
                     val base = IntOffset((p.x * stepPx).roundToInt(), (p.y * stepPx + if (shifted) shiftPx else 0f).roundToInt())
@@ -301,7 +310,8 @@ fun TileGrid(
                                 onClick = { onCustomise(tile.key) },
                             ) { Icon(Icons.Filled.Edit, null, tint = palette.background, modifier = Modifier.size(16.dp)) }
                             EditButton(
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                    .resizeHandle(tile.key, { sizeNow }, columns, stepPx, haptics, onSetSize),
                                 description = "Resize",
                                 onClick = { onResize(tile.key) },
                             ) {
@@ -314,6 +324,42 @@ fun TileGrid(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Dragging the resize handle grows or shrinks the tile one grid step at a time; a tap
+ * still cycles through the preset sizes (the handle's own click).
+ */
+private fun Modifier.resizeHandle(
+    key: String,
+    sizeNow: () -> TileSize,
+    columns: Int,
+    stepPx: Float,
+    haptics: dev.metro.launcher.ui.motion.Haptics,
+    onSetSize: (String, TileSize) -> Unit,
+): Modifier = this.pointerInput(key, columns, stepPx) {
+    var start = sizeNow()
+    var last = start
+    var total = Offset.Zero
+    detectDragGestures(
+        onDragStart = {
+            start = sizeNow()
+            last = start
+            total = Offset.Zero
+            haptics.press()
+        },
+    ) { change, delta ->
+        change.consume()
+        total += delta
+        val w = (start.w + (total.x / stepPx).roundToInt()).coerceIn(1, columns)
+        val h = (start.h + (total.y / stepPx).roundToInt()).coerceIn(1, 8)
+        val next = TileSize(w, h)
+        if (next != last) {
+            last = next
+            onSetSize(key, next)
+            haptics.tick()
         }
     }
 }
