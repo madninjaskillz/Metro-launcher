@@ -46,7 +46,7 @@ import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.Chip
 import kotlin.math.roundToInt
 
-enum class PermissionTarget { Notifications, Accessibility, UsageAccess, DefaultHome, RestrictedSettings }
+enum class PermissionTarget { Notifications, Accessibility, UsageAccess, DefaultHome, RestrictedSettings, Photos }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -192,6 +192,10 @@ fun SettingsPane(
 
             Section("live tiles")
             Toggle("flip live tiles", settings.liveTiles) { v -> onChange { it.copy(liveTiles = v) } }
+            Toggle("photos tile shows the past week's photos", settings.photoTile) { v ->
+                onChange { it.copy(photoTile = v) }
+                if (v && !permissions.photos) onOpenPermission(PermissionTarget.Photos)
+            }
             if (settings.liveTiles) {
                 Choice("flip speed", listOf("slow", "normal", "fast"), settings.flipSpeed) { i -> onChange { it.copy(flipSpeed = i) } }
             }
@@ -275,6 +279,9 @@ fun SettingsPane(
                     color = palette.accent,
                     modifier = Modifier.clickable { onOpenPermission(PermissionTarget.RestrictedSettings) }.padding(vertical = 6.dp),
                 )
+            }
+            PermissionRow("photos tile", "Photo access, so your gallery's tile can show photos from the past week.", permissions.photos) {
+                onOpenPermission(PermissionTarget.Photos)
             }
             PermissionRow("recent app history", "Usage access, so the task switcher knows what you used before it was turned on.", permissions.usageAccess) {
                 onOpenPermission(PermissionTarget.UsageAccess)

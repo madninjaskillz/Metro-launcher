@@ -20,6 +20,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   counts. Medium and bigger tiles show the newest message, email or event in place of their icon,
   flipping through up to five; the icon comes back once there's nothing to show. Tapping a tile
   that shows a notification opens it, just like tapping it in the notification shade.
+- **Photos tile.** Your gallery app's tile (Google Photos, Samsung Gallery and others) cycles
+  through random photos from the past week, skipping screenshots. Tap it to open the photo on
+  show. Needs photo access, under settings → system.
 - **Glass tiles.** Settings → start → glass tiles gives every tile a tinted glass look with an
   adjustable tint and frost. The frost blurs the wallpaper photo behind each tile. Android doesn't
   let apps read the wallpaper, so frosting works with a photo picked in Metro; live wallpapers show

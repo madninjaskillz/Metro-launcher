@@ -135,6 +135,8 @@ data class LauncherSettings(
     /** Use apps' own colourful icons instead of white glyphs. */
     val coloredIcons: Boolean = false,
     val startMarginDp: Int = 12,
+    /** The photos app's tile cycles through random photos from the past week. */
+    val photoTile: Boolean = true,
     /** Glass tiles: a tint of the tile colour over the (frosted) wallpaper. */
     val tileGlass: Boolean = false,
     /** How strongly a glass tile is tinted with its colour, 0..1. */
@@ -179,6 +181,8 @@ data class PermissionState(
     val accessibility: Boolean = false,
     val usageAccess: Boolean = false,
     val isDefaultHome: Boolean = false,
+    /** Can read photos, for the photos live tile (true with partial "selected photos" access too). */
+    val photos: Boolean = false,
 )
 
 /** Where a fold or hinge sits, in dp from the top-left of the window. */

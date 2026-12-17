@@ -1,6 +1,9 @@
 package dev.metro.launcher.data
 
+import android.Manifest
 import android.app.AppOpsManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
@@ -18,7 +21,19 @@ object Permissions {
         accessibility = hasAccessibility(context),
         usageAccess = hasUsageAccess(context),
         isDefaultHome = isDefaultHome(context),
+        photos = hasPhotos(context),
     )
+
+    /** The runtime permissions the photos tile asks for on this Android version. */
+    fun photoPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    fun hasPhotos(context: Context) = photoPermissions().any {
+        context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
 
     fun hasNotificationAccess(context: Context) =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

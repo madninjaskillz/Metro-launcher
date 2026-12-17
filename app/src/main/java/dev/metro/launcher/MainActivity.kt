@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.GlassBackdrop
+import dev.metro.launcher.data.RecentPhotos
 import dev.metro.launcher.ui.settings.WallpaperSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -169,7 +170,12 @@ class MainActivity : ComponentActivity() {
                 PermissionTarget.UsageAccess -> Permissions.usageAccessIntent()
                 PermissionTarget.DefaultHome -> Permissions.homeIntent()
                 PermissionTarget.RestrictedSettings -> Permissions.appDetailsIntent(this)
-            }
+                PermissionTarget.Photos -> {
+                    // A runtime permission: Android asks in a dialog; once denied twice, app info is the only way.
+                    if (Permissions.hasPhotos(this)) Permissions.appDetailsIntent(this)
+                    else { photoPermission.launch(Permissions.photoPermissions()); null }
+                }
+            } ?: return@LauncherCallbacks
             AppLauncher.openSettings(this, intent)
         },
     )
@@ -224,9 +230,15 @@ class MainActivity : ComponentActivity() {
         return handled
     }
 
+    private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        vm.refreshPermissions()
+        lifecycleScope.launch(Dispatchers.IO) { RecentPhotos.refresh(this@MainActivity) }
+    }
+
     override fun onResume() {
         super.onResume()
         vm.refreshPermissions()
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }
         // The wallpaper may have been changed elsewhere; drop the glass copy if so.
         if (LauncherStore.settings.value.tileGlass) {
             lifecycleScope.launch(Dispatchers.IO) { runCatching { GlassBackdrop.refresh(this@MainActivity, LauncherStore.settings.value.glassFrost) } }

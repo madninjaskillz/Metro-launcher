@@ -20,6 +20,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import dev.metro.launcher.data.RecentPhotos
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.animation.Crossfade
+import android.util.LruCache
+import android.net.Uri
 import kotlin.math.roundToInt
 import kotlin.math.max
 import dev.metro.launcher.data.GlassBackdrop
@@ -87,6 +98,11 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     // there are several. A drawer still alternates its icons with its apps' notifications, and a
     // small tile has no room for text, so it keeps its icon and count.
     val showsItems = !tile.isDrawer && !tile.size.isSmall && items.isNotEmpty()
+    // The gallery app's tile shows recent photos when it has no notifications to show.
+    val galleries by RecentPhotos.galleryPackages.collectAsState()
+    val photos by RecentPhotos.photos.collectAsState()
+    val showsPhotos = look.photoTile && !tile.isDrawer && !showsItems && photos.isNotEmpty() &&
+        tile.app?.packageName in galleries
     val canFlip = animate && !tile.size.isSmall && if (tile.isDrawer) items.isNotEmpty() else items.size > 1
 
     var face by remember(tile.key) { mutableIntStateOf(0) }
@@ -147,7 +163,9 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
             .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(background))
             .clipToBounds(),
     ) {
-        if (shown == 0 || item == null) {
+        if ((shown == 0 || item == null) && showsPhotos) {
+            PhotoFace(tile, photos, animate)
+        } else if (shown == 0 || item == null) {
             TileFront(tile)
         } else {
             TileBack(tile, item)
@@ -336,4 +354,65 @@ private fun Modifier.glass(color: Color, tint: Float): Modifier {
             drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.6f))
         }
         .border(1.dp, Color.White.copy(alpha = 0.18f), if (LocalLook.current.tileCorner > 0.dp) RoundedCornerShape(LocalLook.current.tileCorner) else RectangleShape)
+}
+
+internal val thumbCache = LruCache<Uri, ImageBitmap>(24)
+
+/**
+ * A photos tile: a random photo from the past week, filling the tile, cross-fading to another
+ * every few seconds. Tapping the tile opens the photo on show (see RecentPhotos.open).
+ */
+@Composable
+private fun PhotoFace(tile: TileModel, photos: List<Uri>, animate: Boolean) {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    var index by remember(tile.key) { mutableIntStateOf(Random.nextInt(photos.size)) }
+    LaunchedEffect(tile.key, photos, animate) {
+        if (!animate || photos.size < 2) return@LaunchedEffect
+        while (true) {
+            delay((6000L * look.flipPace).toLong() + Random.nextLong(2000))
+            index = (index + 1 + Random.nextInt(photos.size - 1)) % photos.size
+        }
+    }
+    val uri = photos[index % photos.size]
+    DisposableEffect(tile.key, uri) {
+        RecentPhotos.shown[tile.key] = uri
+        onDispose { RecentPhotos.shown.remove(tile.key, uri) }
+    }
+    // Keep the last photo up while the next one loads, then cross-fade.
+    var picture by remember(tile.key) { mutableStateOf(thumbCache.get(uri)) }
+    LaunchedEffect(uri) {
+        val loaded = thumbCache.get(uri) ?: withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(uri, android.util.Size(512, 512), null).asImageBitmap()
+            }.getOrNull()
+        }?.also { thumbCache.put(uri, it) }
+        if (loaded != null) picture = loaded
+    }
+    Box(Modifier.fillMaxSize()) {
+        Crossfade(targetState = picture, animationSpec = tween(700), label = "photo") { bmp ->
+            if (bmp != null) {
+                Image(bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                TileFront(tile)
+            }
+        }
+        if (picture != null && !tile.size.isSmall && look.showTileLabels) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)))),
+            )
+            Text(
+                text = tile.label,
+                style = MetroType.tileLabel,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+            )
+        }
+    }
 }

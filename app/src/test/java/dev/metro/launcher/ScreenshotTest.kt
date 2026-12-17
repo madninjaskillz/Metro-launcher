@@ -71,6 +71,7 @@ import dev.metro.launcher.ui.tiles.LocalPreviewBackFaces
 import dev.metro.launcher.ui.tiles.LocalTileAnimations
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.graphics.asImageBitmap
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -411,6 +412,31 @@ class ScreenshotTest {
             }
         }
         shot("22_settings_start_tab")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun photosTile() {
+        // A stand-in photo: sky over a hill, put straight into the thumbnail cache.
+        val bmp = android.graphics.Bitmap.createBitmap(400, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint()
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 400f, 0xFF5AA9E6.toInt(), 0xFFFFD7A0.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 400f, 400f, paint)
+        paint.shader = null
+        paint.color = 0xFFFFF3B0.toInt(); c.drawCircle(300f, 110f, 45f, paint)
+        paint.color = 0xFF3F7D3A.toInt(); c.drawOval(-120f, 260f, 520f, 620f, paint)
+        val uri = android.net.Uri.parse("content://media/external/images/media/1")
+        dev.metro.launcher.ui.tiles.thumbCache.put(uri, bmp.asImageBitmap())
+        dev.metro.launcher.data.RecentPhotos.photos.value = listOf(uri)
+        dev.metro.launcher.data.RecentPhotos.galleryPackages.value = setOf(photos.packageName)
+        try {
+            compose.setContent { Launcher() }
+            shot("24_photos_tile")
+        } finally {
+            dev.metro.launcher.data.RecentPhotos.photos.value = emptyList()
+            dev.metro.launcher.data.RecentPhotos.galleryPackages.value = emptySet()
+        }
     }
 
     @Test

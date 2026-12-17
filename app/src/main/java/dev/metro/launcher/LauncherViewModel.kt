@@ -14,6 +14,7 @@ import dev.metro.launcher.data.AppLauncher
 import dev.metro.launcher.data.DefaultTiles
 import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.LiveTileHub
+import dev.metro.launcher.data.RecentPhotos
 import dev.metro.launcher.data.Permissions
 import dev.metro.launcher.model.AppEntry
 import dev.metro.launcher.model.LauncherSettings
@@ -102,7 +103,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             openDrawerKey.value = null
             // A tile showing a notification opens that notification, like tapping it in the shade.
-            if (!LiveTileHub.open(getApplication(), tile.key)) AppLauncher.launchKey(getApplication(), tile.key)
+            if (!LiveTileHub.open(getApplication(), tile.key) &&
+                !RecentPhotos.open(getApplication(), tile.key, tile.app?.packageName)
+            ) AppLauncher.launchKey(getApplication(), tile.key)
         }
     }
 

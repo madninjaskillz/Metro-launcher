@@ -108,6 +108,7 @@ object LauncherStore {
         put("tileCornerDp", s.tileCornerDp)
         put("tileOpacity", s.tileOpacity.toDouble())
         put("tileGlass", s.tileGlass)
+        put("photoTile", s.photoTile)
         put("glassTint", s.glassTint.toDouble())
         put("glassFrost", s.glassFrost.toDouble())
         put("showTileLabels", s.showTileLabels)
@@ -154,6 +155,7 @@ object LauncherStore {
             tileCornerDp = o.optInt("tileCornerDp", d.tileCornerDp),
             tileOpacity = f("tileOpacity", d.tileOpacity),
             tileGlass = o.optBoolean("tileGlass", d.tileGlass),
+            photoTile = o.optBoolean("photoTile", d.photoTile),
             glassTint = f("glassTint", d.glassTint),
             glassFrost = f("glassFrost", d.glassFrost),
             showTileLabels = o.optBoolean("showTileLabels", d.showTileLabels),
