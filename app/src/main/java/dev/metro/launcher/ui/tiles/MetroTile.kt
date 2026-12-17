@@ -102,7 +102,7 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     val galleries by RecentPhotos.galleryPackages.collectAsState()
     val photos by RecentPhotos.photos.collectAsState()
     val showsPhotos = look.photoTile && !tile.isDrawer && !showsItems && photos.isNotEmpty() &&
-        tile.app?.packageName in galleries
+        RecentPhotos.isGallery(tile.app?.packageName, tile.app?.label, galleries)
     val canFlip = animate && !tile.size.isSmall && if (tile.isDrawer) items.isNotEmpty() else items.size > 1
 
     var face by remember(tile.key) { mutableIntStateOf(0) }

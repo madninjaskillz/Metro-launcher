@@ -1,6 +1,7 @@
 package dev.metro.launcher
 
 import android.app.WallpaperManager
+import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -235,8 +236,25 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { RecentPhotos.refresh(this@MainActivity) }
     }
 
+    override fun onPause() {
+        super.onPause()
+        AppLauncher.homeTransition = null
+    }
+
     override fun onResume() {
         super.onResume()
+        // While home is in front, apps opened from it get the shrink-into-start animation: towards
+        // the taskbar's start button at the bottom left when the bar is showing, else bottom centre.
+        AppLauncher.homeTransition = {
+            val s = LauncherStore.settings.value
+            val bigScreen = resources.configuration.screenWidthDp >= 600
+            val taskbar = s.taskbarEnabled && (bigScreen || s.taskbarOnPhone) && Permissions.hasAccessibility(this)
+            ActivityOptions.makeCustomAnimation(
+                this,
+                R.anim.app_enter_after_home,
+                if (taskbar) R.anim.home_exit_to_start_left else R.anim.home_exit_to_start_center,
+            )
+        }
         vm.refreshPermissions()
         lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }
         // The wallpaper may have been changed elsewhere; drop the glass copy if so.

@@ -39,7 +39,7 @@ object LiveTileHub {
     }
 
     /** Lets the app behind the notification open from the home screen on Android 14 and later. */
-    private fun launchOptions() = ActivityOptions.makeBasic().apply {
+    private fun launchOptions() = (AppLauncher.homeOptions() ?: ActivityOptions.makeBasic()).apply {
         when {
             Build.VERSION.SDK_INT >= 36 ->
                 setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)

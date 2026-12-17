@@ -22,7 +22,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   that shows a notification opens it, just like tapping it in the notification shade.
 - **Photos tile.** Your gallery app's tile (Google Photos, Samsung Gallery and others) cycles
   through random photos from the past week, skipping screenshots. Tap it to open the photo on
-  show. Needs photo access, under settings → system.
+  show; with nothing from the past week it shows your latest photos. Needs photo access, under
+  settings → system, which also says how many photos it found.
+- **Launch animation.** Opening an app shrinks the home screen down into the start button.
 - **Glass tiles.** Settings → start → glass tiles gives every tile a tinted glass look with an
   adjustable tint and frost. The frost blurs the wallpaper photo behind each tile. Android doesn't
   let apps read the wallpaper, so frosting works with a photo picked in Metro; live wallpapers show

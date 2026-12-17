@@ -1,6 +1,7 @@
 package dev.metro.launcher.data
 
 import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -10,6 +11,15 @@ import android.provider.Settings
 import android.widget.Toast
 
 object AppLauncher {
+    /**
+     * Set by the home screen while it's in front: the animation that shrinks it into the start
+     * button as an app opens. Null elsewhere (taskbar, start menu), where the system's is used.
+     */
+    @Volatile var homeTransition: (() -> ActivityOptions)? = null
+
+    /** Options for opening an app from the home screen, or null for the system default. */
+    fun homeOptions(): ActivityOptions? = runCatching { homeTransition?.invoke() }.getOrNull()
+
     fun launchKey(context: Context, key: String, adjacent: Boolean = false) {
         val cn = ComponentName.unflattenFromString(key) ?: return
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn)
@@ -28,7 +38,7 @@ object AppLauncher {
         // Side by side: on large screens (Android 12L+) this opens the app next to the current one.
         if (adjacent) intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         try {
-            context.startActivity(intent)
+            context.startActivity(intent, if (adjacent) null else homeOptions()?.toBundle())
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(context, "Can't open that app", Toast.LENGTH_SHORT).show()
         } catch (e: SecurityException) {

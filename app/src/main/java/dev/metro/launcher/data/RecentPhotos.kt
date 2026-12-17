@@ -17,6 +17,9 @@ object RecentPhotos {
     /** Packages of gallery apps, whose tiles show the photos. */
     val galleryPackages = MutableStateFlow<Set<String>>(emptySet())
 
+    /** A line for settings saying what the tile found, so a blank tile can be explained. */
+    val status = MutableStateFlow("")
+
     /** The photo each tile is showing right now, by tile key, so a tap opens it. */
     val shown = ConcurrentHashMap<String, Uri>()
 
@@ -38,6 +41,7 @@ object RecentPhotos {
             context.packageManager.queryIntentActivities(gallery, 0).map { it.activityInfo.packageName }
         if (!Permissions.hasPhotos(context)) {
             photos.value = emptyList()
+            status.value = "Needs photo access."
             return
         }
         val since = System.currentTimeMillis() - WEEK_MS
@@ -58,8 +62,37 @@ object RecentPhotos {
                 }
             }
         }
+        // Nothing new this week: show the latest photos rather than a blank tile.
+        val fromWeek = found.size
+        if (found.isEmpty()) found += query(context, null, null)
         photos.value = found
+        status.value = when {
+            fromWeek > 0 -> "Showing $fromWeek photos from the past week."
+            found.isNotEmpty() -> "No photos from the past week, so showing your latest ${found.size}."
+            else -> "No photos found. With \"selected photos\" access, only the photos you chose can be shown."
+        }
     }
+
+    private fun query(context: Context, selection: String?, args: Array<String>?): List<Uri> {
+        val out = mutableListOf<Uri>()
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Images.Media._ID),
+                selection, args, "${MediaStore.Images.Media.DATE_ADDED} DESC",
+            )?.use { c ->
+                val id = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                while (c.moveToNext() && out.size < 30) {
+                    out += ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(id))
+                }
+            }
+        }
+        return out
+    }
+
+    /** True for an app that looks like a gallery, by package or by name. */
+    fun isGallery(packageName: String?, label: String?, galleries: Set<String> = galleryPackages.value): Boolean =
+        packageName != null && packageName in galleries ||
+            label != null && Regex("photo|gallery|album", RegexOption.IGNORE_CASE).containsMatchIn(label)
 
     /** Opens the photo [tileKey] is showing in that tile's gallery app. False when there's none. */
     fun open(context: Context, tileKey: String, packageName: String?): Boolean {
@@ -68,7 +101,7 @@ object RecentPhotos {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return try {
-            context.startActivity(Intent(view).setPackage(packageName))
+            context.startActivity(Intent(view).setPackage(packageName), AppLauncher.homeOptions()?.toBundle())
             true
         } catch (_: ActivityNotFoundException) {
             // That app can't open a single photo; any viewer will do.

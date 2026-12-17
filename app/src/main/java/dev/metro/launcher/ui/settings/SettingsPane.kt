@@ -26,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
@@ -283,6 +284,8 @@ fun SettingsPane(
             PermissionRow("photos tile", "Photo access, so your gallery's tile can show photos from the past week.", permissions.photos) {
                 onOpenPermission(PermissionTarget.Photos)
             }
+            val photoStatus by dev.metro.launcher.data.RecentPhotos.status.collectAsState()
+            if (photoStatus.isNotEmpty()) Caption(photoStatus)
             PermissionRow("recent app history", "Usage access, so the task switcher knows what you used before it was turned on.", permissions.usageAccess) {
                 onOpenPermission(PermissionTarget.UsageAccess)
             }
