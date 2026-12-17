@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.layout
 import dev.metro.launcher.ui.theme.boxBlur
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,8 @@ data class LauncherUi(
     val openDrawerKey: String? = null,
     /** Big screen, app list put away: whether it is slid in over the tiles right now. */
     val appsSlideOpen: Boolean = false,
+    /** Start the slid-out list widened to two columns (screenshots). */
+    val appsSlideWide: Boolean = false,
 )
 
 /** What an import found, shown for confirmation before the start screen changes. */
@@ -374,12 +377,18 @@ private fun SlideOverAppList(
     val scope = rememberCoroutineScope()
     val panelWidth = minOf(420.dp, width * 0.5f)
     val panelPx = with(density) { panelWidth.toPx() }
-    // 0 = hidden, 1 = fully in.
-    val progress = remember { Animatable(if (ui.appsSlideOpen) 1f else 0f) }
-    fun settle(open: Boolean) {
-        scope.launch { progress.animateTo(if (open) 1f else 0f, tween(220)) }
-        callbacks.onSlideApps(open)
+    // A second swipe widens the list to two columns, when the screen has room for it.
+    val widePx = with(density) { minOf(840.dp, width - 72.dp).toPx() }
+    val maxStage = if (widePx > panelPx * 1.3f) 2f else 1f
+    // 0 = hidden, 1 = in, 2 = in and wide.
+    val progress = remember { Animatable(if (ui.appsSlideOpen) (if (ui.appsSlideWide) maxStage else 1f) else 0f) }
+    fun currentWidthPx(p: Float) = panelPx + (widePx - panelPx) * (p - 1f).coerceIn(0f, 1f)
+    fun settleTo(stage: Float) {
+        scope.launch { progress.animateTo(stage, tween(220)) }
+        callbacks.onSlideApps(stage > 0f)
     }
+    fun settle(open: Boolean) = settleTo(if (open) 1f else 0f)
+    val twoColumns by remember { derivedStateOf { progress.value > 1.5f } }
     LaunchedEffect(ui.appsSlideOpen) {
         if ((progress.value > 0.5f) != ui.appsSlideOpen) progress.animateTo(if (ui.appsSlideOpen) 1f else 0f, tween(220))
     }
@@ -406,14 +415,15 @@ private fun SlideOverAppList(
                 orientation = Orientation.Horizontal,
                 enabled = ui.editingKey == null,
                 state = rememberDraggableState { delta ->
-                    scope.launch { progress.snapTo((progress.value - delta / panelPx).coerceIn(0f, 1f)) }
+                    scope.launch { progress.snapTo((progress.value - delta / panelPx).coerceIn(0f, maxStage)) }
                 },
                 onDragStopped = { velocity ->
-                    settle(
+                    val p = progress.value
+                    settleTo(
                         when {
-                            velocity < -600f -> true
-                            velocity > 600f -> false
-                            else -> progress.value > 0.5f
+                            velocity < -600f -> kotlin.math.ceil(p).coerceAtMost(maxStage)
+                            velocity > 600f -> kotlin.math.floor(p)
+                            else -> kotlin.math.round(p)
                         },
                     )
                 },
@@ -454,15 +464,19 @@ private fun SlideOverAppList(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f * progress.value))
+                    .background(Color.Black.copy(alpha = 0.35f * progress.value.coerceAtMost(1f)))
                     .pointerInput(Unit) { detectTapGestures { settle(false) } },
             )
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .width(panelWidth)
                     .fillMaxHeight()
-                    .offset { IntOffset((panelPx * (1f - progress.value)).roundToInt(), 0) }
+                    .layout { measurable, constraints ->
+                        val w = currentWidthPx(progress.value).roundToInt()
+                        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                        layout(w, placeable.height) { placeable.place(0, 0) }
+                    }
+                    .offset { IntOffset((panelPx * (1f - progress.value.coerceAtMost(1f))).roundToInt(), 0) }
                     .drawBehind {
                         // Hide the sharp tiles underneath, then lay the blurred copy and a tint on top.
                         drawRect(palette.background)
@@ -470,7 +484,7 @@ private fun SlideOverAppList(
                         val image = acrylic
                         if (image != null && full.width > 0 && full.height > 0) {
                             // Where this panel sits over the tiles, in their coordinates.
-                            val left = full.width - panelPx + panelPx * (1f - progress.value)
+                            val left = full.width - currentWidthPx(progress.value) + panelPx * (1f - progress.value.coerceAtMost(1f))
                             clipRect {
                                 drawImage(
                                     image,
@@ -506,6 +520,7 @@ private fun SlideOverAppList(
                     ),
                     modifier = Modifier.fillMaxSize(),
                     collapsedGroups = ui.settings.collapsedGroups,
+                    columns = if (twoColumns) 2 else 1,
                 )
             }
         }

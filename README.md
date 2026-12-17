@@ -51,7 +51,8 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Collapsible app list.** Tap a letter group to fold it, or fold them all from the top bar; a
   folded group shows how many apps it holds. On a big screen the › arrow folds the whole list away
   so the tiles take the full width with no side strip. Swipe left on the tiles to slide the list
-  in; swipe right, tap the tiles or press back to put it away. The ‹ button in the slid-in list docks
+  in, and swipe left again to widen it into two columns; swipe right, tap the tiles or press back
+  to put it away. The ‹ button in the slid-in list docks
   it beside the tiles again.
 - **Cover screen keeps the unfolded layout.** On a foldable, folding to the cover screen shows the
   same tile arrangement as the inner screen, just smaller, instead of reflowing it. Turn this off

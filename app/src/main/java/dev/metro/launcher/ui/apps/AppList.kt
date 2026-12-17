@@ -95,6 +95,8 @@ fun AppList(
     contentPadding: PaddingValues = PaddingValues(),
     initialJumpOpen: Boolean = false,
     collapsedGroups: Set<Char> = emptySet(),
+    /** Apps per row; 2 when the slid-out list is widened. */
+    columns: Int = 1,
 ) {
     val palette = LocalMetro.current
     val look = LocalLook.current
@@ -110,12 +112,12 @@ fun AppList(
     // While searching, every group is open so matches are never hidden.
     val collapsed = if (query.isBlank()) collapsedGroups else emptySet()
     // Index of each letter header in the lazy list (after the toolbar row).
-    val headerIndex = remember(groups, collapsed) {
+    val headerIndex = remember(groups, collapsed, columns) {
         var i = 1
         buildMap {
             groups.forEach { (letter, list) ->
                 put(letter, i)
-                i += 1 + if (letter in collapsed) 0 else list.size
+                i += 1 + if (letter in collapsed) 0 else (list.size + columns - 1) / columns
             }
         }
     }
@@ -130,6 +132,49 @@ fun AppList(
     BackHandler(enabled = searching && !jumpOpen) {
         searching = false
         onQueryChange("")
+    }
+
+    val appRow: @Composable (AppEntry) -> Unit = { app ->
+        Box {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = { actions.onLaunch(app) },
+                        onLongClick = { menuFor = app.key },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (look.appListIcons) {
+                    Box(Modifier.size(48.dp).background(palette.tileColor(app.tileColor ?: palette.accent)), contentAlignment = Alignment.Center) {
+                        AppGlyph(app, 30.dp)
+                    }
+                    Spacer(Modifier.size(12.dp))
+                } else {
+                    Spacer(Modifier.size(4.dp))
+                }
+                Text(app.label, style = itemStyle, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded = menuFor == app.key, onDismissRequest = { menuFor = null }) {
+                listOf(
+                    "pin to start" to actions.onPin,
+                    "pin to taskbar" to actions.onPinTaskbar,
+                    "open side by side" to actions.onOpenSideBySide,
+                    "hide from list" to actions.onHide,
+                    "app info" to actions.onAppInfo,
+                    "uninstall" to actions.onUninstall,
+                ).forEach { (label, action) ->
+                    DropdownMenuItem(
+                        text = { Text(label, style = MetroType.body.copy(fontSize = 17.sp)) },
+                        onClick = {
+                            menuFor = null
+                            action(app)
+                        },
+                    )
+                }
+            }
+        }
     }
 
     Box(modifier) {
@@ -223,46 +268,10 @@ fun AppList(
                         }
                     }
                 }
-                if (!isCollapsed) items(list, key = { it.key }) { app ->
-                    Box {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { actions.onLaunch(app) },
-                                    onLongClick = { menuFor = app.key },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (look.appListIcons) {
-                                Box(Modifier.size(48.dp).background(palette.tileColor(app.tileColor ?: palette.accent)), contentAlignment = Alignment.Center) {
-                                    AppGlyph(app, 30.dp)
-                                }
-                                Spacer(Modifier.size(12.dp))
-                            } else {
-                                Spacer(Modifier.size(4.dp))
-                            }
-                            Text(app.label, style = itemStyle, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        DropdownMenu(expanded = menuFor == app.key, onDismissRequest = { menuFor = null }) {
-                            listOf(
-                                "pin to start" to actions.onPin,
-                                "pin to taskbar" to actions.onPinTaskbar,
-                                "open side by side" to actions.onOpenSideBySide,
-                                "hide from list" to actions.onHide,
-                                "app info" to actions.onAppInfo,
-                                "uninstall" to actions.onUninstall,
-                            ).forEach { (label, action) ->
-                                DropdownMenuItem(
-                                    text = { Text(label, style = MetroType.body.copy(fontSize = 17.sp)) },
-                                    onClick = {
-                                        menuFor = null
-                                        action(app)
-                                    },
-                                )
-                            }
-                        }
+                if (!isCollapsed) items(list.chunked(columns), key = { row -> row.first().key }) { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { app -> Box(Modifier.weight(1f)) { appRow(app) } }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

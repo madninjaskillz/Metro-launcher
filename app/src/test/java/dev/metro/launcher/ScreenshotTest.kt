@@ -415,6 +415,21 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun wideSlideInAppList() {
+        compose.setContent {
+            Launcher(ui = baseUi.copy(appsSlideOpen = true, appsSlideWide = true, settings = baseUi.settings.copy(appsPaneCollapsed = true)))
+        }
+        repeat(6) {
+            compose.onRoot().captureRoboImage("build/acrylic-warmup.png")
+            compose.mainClock.advanceTimeBy(100)
+            Thread.sleep(50)
+            compose.waitForIdle()
+        }
+        shot("25_unfolded_list_two_columns")
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun photosTile() {
         // A stand-in photo: sky over a hill, put straight into the thumbnail cache.
