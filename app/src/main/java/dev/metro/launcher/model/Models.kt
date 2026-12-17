@@ -155,6 +155,8 @@ data class LauncherSettings(
     val glassStyle: Int = 1,
     /** Tiles without their own colour take the main colour of the app's icon instead of the accent. */
     val tileColorsFromIcons: Boolean = false,
+    /** Scales the icons on tiles; 1 fills the room each tile has comfortably. */
+    val tileIconScale: Float = 1f,
     /** Package of the icon pack used for tile icons, or null for the apps' own icons. */
     val iconPack: String? = null,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */

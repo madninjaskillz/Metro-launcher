@@ -240,11 +240,17 @@ private fun DrawerFront(tile: TileModel) {
 private fun TileFront(tile: TileModel) {
     if (tile.isDrawer) return DrawerFront(tile)
     val count = tile.live?.count ?: 0
+    val look = LocalLook.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shortSide = if (maxWidth < maxHeight) maxWidth else maxHeight
+        // Use the room the tile has: the space left once the name along the bottom is allowed
+        // for, so wide, tall and large tiles get bigger icons. Capped so huge tiles stay tidy.
+        val labelRoom = if (look.showTileLabels) 28.dp else 8.dp
+        val room = minOf(maxWidth - 16.dp, maxHeight - labelRoom)
+        val big = (room * (if (count > 0) 0.55f else 0.7f) * look.tileIconScale).coerceIn(16.dp, 132.dp * look.tileIconScale)
         when {
             tile.size.isSmall -> {
-                AppGlyph(tile.app, shortSide * 0.5f, Modifier.align(Alignment.Center))
+                AppGlyph(tile.app, shortSide * 0.62f * look.tileIconScale.coerceAtMost(1.3f), Modifier.align(Alignment.Center))
                 if (count > 0) {
                     Text(
                         text = countText(count),
@@ -259,7 +265,7 @@ private fun TileFront(tile: TileModel) {
                     Modifier.align(Alignment.Center).padding(bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppGlyph(tile.app, shortSide * 0.4f)
+                    AppGlyph(tile.app, big)
                     if (count > 0) {
                         Spacer(Modifier.width(8.dp))
                         Text(countText(count), style = MetroType.count, color = Color.White)
