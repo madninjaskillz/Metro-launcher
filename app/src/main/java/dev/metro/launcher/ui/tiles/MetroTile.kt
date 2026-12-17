@@ -111,7 +111,20 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     val photos by RecentPhotos.photos.collectAsState()
     val showsPhotos = look.photoTile && !tile.isDrawer && !showsItems && photos.isNotEmpty() &&
         RecentPhotos.isGallery(tile.app?.packageName, tile.app?.label, galleries)
-    val canFlip = animate && !tile.size.isSmall && if (tile.isDrawer) items.isNotEmpty() else items.size > 1
+    // Richer tiles: music playing in this app, the calendar's next event, contact photos, weather.
+    val pkg = tile.app?.packageName
+    val tracks by dev.metro.launcher.data.NowPlaying.tracks.collectAsState()
+    val track = if (look.musicTile && !tile.isDrawer) pkg?.let { tracks[it] } else null
+    val calendars by dev.metro.launcher.data.Agenda.calendarPackages.collectAsState()
+    val nextEvent by dev.metro.launcher.data.Agenda.next.collectAsState()
+    val event = nextEvent?.takeIf { look.calendarTile && !tile.isDrawer && dev.metro.launcher.data.Agenda.isCalendar(pkg, tile.app?.label, calendars) }
+    val contactApps by dev.metro.launcher.data.PeoplePhotos.contactPackages.collectAsState()
+    val people by dev.metro.launcher.data.PeoplePhotos.photos.collectAsState()
+    val showsPeople = look.peopleTile && !tile.isDrawer && people.isNotEmpty() &&
+        dev.metro.launcher.data.PeoplePhotos.isPeople(pkg, tile.app?.label, contactApps)
+    val weatherNow by dev.metro.launcher.data.Weather.now.collectAsState()
+    val weather = weatherNow?.takeIf { look.weatherTile && !tile.isDrawer && dev.metro.launcher.data.Weather.isWeather(tile.key, tile.app?.label) }
+    val canFlip = animate && !tile.size.isSmall && track == null && if (tile.isDrawer) items.isNotEmpty() else items.size > 1
 
     var face by remember(tile.key) { mutableIntStateOf(0) }
     val rotation = remember(tile.key) { Animatable(0f) }
@@ -176,7 +189,16 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
                 if (look.tiltGlow) tilt?.let { drawTiltGlow(it.value) }
             },
     ) {
-        if ((shown == 0 || item == null) && showsPhotos) {
+        val front = shown == 0 || item == null
+        if (track != null) {
+            MusicFace(tile, track)
+        } else if (front && event != null) {
+            AgendaFace(tile, event)
+        } else if (front && weather != null) {
+            WeatherFace(tile, weather, look.fahrenheit)
+        } else if (front && showsPeople) {
+            PeopleFace(tile, people, animate)
+        } else if (front && showsPhotos) {
             PhotoFace(tile, photos, animate)
         } else if (shown == 0 || item == null) {
             TileFront(tile)

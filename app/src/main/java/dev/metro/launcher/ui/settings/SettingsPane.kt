@@ -47,7 +47,7 @@ import dev.metro.launcher.ui.theme.MetroType
 import dev.metro.launcher.ui.tiles.Chip
 import kotlin.math.roundToInt
 
-enum class PermissionTarget { Notifications, Accessibility, UsageAccess, DefaultHome, RestrictedSettings, Photos }
+enum class PermissionTarget { Notifications, Accessibility, UsageAccess, DefaultHome, RestrictedSettings, Photos, Calendar, Contacts, Location }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -221,6 +221,31 @@ fun SettingsPane(
                 onChange { it.copy(photoTile = v) }
                 if (v && !permissions.photos) onOpenPermission(PermissionTarget.Photos)
             }
+            Toggle("music tiles show what's playing, with play/pause", settings.musicTile) { v -> onChange { it.copy(musicTile = v) } }
+            if (settings.musicTile && !permissions.notificationAccess) Caption("Needs notification access (system tab).")
+            Toggle("calendar tile shows your next event", settings.calendarTile) { v ->
+                onChange { it.copy(calendarTile = v) }
+                if (v && !permissions.calendar) onOpenPermission(PermissionTarget.Calendar)
+            }
+            if (settings.calendarTile && !permissions.calendar) AllowLink("allow calendar access") { onOpenPermission(PermissionTarget.Calendar) }
+            Toggle("people tile shows contact photos", settings.peopleTile) { v ->
+                onChange { it.copy(peopleTile = v) }
+                if (v && !permissions.contacts) onOpenPermission(PermissionTarget.Contacts)
+            }
+            if (settings.peopleTile && !permissions.contacts) AllowLink("allow contacts access") { onOpenPermission(PermissionTarget.Contacts) }
+            Toggle("weather tile shows local weather", settings.weatherTile) { v ->
+                onChange { it.copy(weatherTile = v) }
+                if (v && !permissions.location) onOpenPermission(PermissionTarget.Location)
+            }
+            if (settings.weatherTile) {
+                if (!permissions.location) AllowLink("allow rough location") { onOpenPermission(PermissionTarget.Location) }
+                Choice("temperature", listOf("by region", "°C", "°F"), settings.weatherUnits) { i -> onChange { it.copy(weatherUnits = i) } }
+                val weatherStatus by dev.metro.launcher.data.Weather.status.collectAsState()
+                Caption(
+                    "Pin a weather app, or Metro's own Weather tile from the app list. Forecasts come from Open-Meteo using your rough location." +
+                        if (weatherStatus.isNotEmpty()) " $weatherStatus" else "",
+                )
+            }
             if (settings.liveTiles) {
                 Choice("flip speed", listOf("slow", "normal", "fast"), settings.flipSpeed) { i -> onChange { it.copy(flipSpeed = i) } }
             }
@@ -354,6 +379,16 @@ private fun hueOf(c: Color): Float {
 @Composable
 private fun sliderColors() = LocalMetro.current.let {
     SliderDefaults.colors(thumbColor = it.accent, activeTrackColor = it.accent, inactiveTrackColor = it.chrome)
+}
+
+@Composable
+private fun AllowLink(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        style = MetroType.body,
+        color = LocalMetro.current.accent,
+        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 6.dp),
+    )
 }
 
 @Composable

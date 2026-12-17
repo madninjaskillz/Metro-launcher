@@ -93,6 +93,11 @@ data class MetroLook(
     val tiltGlow: Boolean = true,
     val parallax: Boolean = true,
     val haptics: Boolean = true,
+    val musicTile: Boolean = true,
+    val calendarTile: Boolean = true,
+    val peopleTile: Boolean = true,
+    val weatherTile: Boolean = true,
+    val fahrenheit: Boolean = false,
 )
 
 val LocalLook = staticCompositionLocalOf { MetroLook() }
@@ -114,6 +119,15 @@ fun lookFrom(s: LauncherSettings) = MetroLook(
     tiltGlow = s.tiltGlow,
     parallax = s.parallax,
     haptics = s.haptics,
+    musicTile = s.musicTile,
+    calendarTile = s.calendarTile,
+    peopleTile = s.peopleTile,
+    weatherTile = s.weatherTile,
+    fahrenheit = when (s.weatherUnits) {
+        1 -> false
+        2 -> true
+        else -> java.util.Locale.getDefault().country in setOf("US", "LR", "MM", "BS", "BZ", "KY", "PW")
+    },
 )
 
 fun accentFor(s: LauncherSettings): Color = s.customAccent?.let { Color(it.toInt()) } ?: accentAt(s.accentIndex)

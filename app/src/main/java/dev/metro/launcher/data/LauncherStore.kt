@@ -137,6 +137,11 @@ object LauncherStore {
         put("parallax", s.parallax)
         put("accentFromWallpaper", s.accentFromWallpaper)
         put("haptics", s.haptics)
+        put("musicTile", s.musicTile)
+        put("calendarTile", s.calendarTile)
+        put("peopleTile", s.peopleTile)
+        put("weatherTile", s.weatherTile)
+        put("weatherUnits", s.weatherUnits)
         s.iconPack?.let { put("iconPack", it) }
         put("photoTile", s.photoTile)
         put("glassTint", s.glassTint.toDouble())
@@ -193,6 +198,11 @@ object LauncherStore {
             parallax = o.optBoolean("parallax", d.parallax),
             accentFromWallpaper = o.optBoolean("accentFromWallpaper", d.accentFromWallpaper),
             haptics = o.optBoolean("haptics", d.haptics),
+            musicTile = o.optBoolean("musicTile", d.musicTile),
+            calendarTile = o.optBoolean("calendarTile", d.calendarTile),
+            peopleTile = o.optBoolean("peopleTile", d.peopleTile),
+            weatherTile = o.optBoolean("weatherTile", d.weatherTile),
+            weatherUnits = o.optInt("weatherUnits", d.weatherUnits),
             iconPack = o.optString("iconPack", "").ifBlank { null },
             photoTile = o.optBoolean("photoTile", d.photoTile),
             glassTint = f("glassTint", d.glassTint),

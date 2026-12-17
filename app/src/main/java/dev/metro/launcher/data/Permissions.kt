@@ -22,7 +22,13 @@ object Permissions {
         usageAccess = hasUsageAccess(context),
         isDefaultHome = isDefaultHome(context),
         photos = hasPhotos(context),
+        calendar = has(context, Manifest.permission.READ_CALENDAR),
+        contacts = has(context, Manifest.permission.READ_CONTACTS),
+        location = has(context, Manifest.permission.ACCESS_COARSE_LOCATION),
     )
+
+    fun has(context: Context, permission: String) =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** The runtime permissions the photos tile asks for on this Android version. */
     fun photoPermissions(): Array<String> = when {

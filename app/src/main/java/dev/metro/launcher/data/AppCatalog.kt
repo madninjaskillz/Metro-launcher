@@ -79,6 +79,17 @@ object AppCatalog {
                     packIcon = pack?.icon(info.componentName, iconPx)?.asImageBitmap(),
                 )
             }
+            .let { apps ->
+                // No weather app on the phone: offer Metro's own weather tile in the list.
+                if (apps.any { Regex("weather", RegexOption.IGNORE_CASE).containsMatchIn(it.label) }) apps
+                else apps + AppEntry(
+                    key = android.content.ComponentName(context, dev.metro.launcher.WeatherOpener::class.java).flattenToString(),
+                    packageName = context.packageName,
+                    label = "Weather",
+                    vector = dev.metro.launcher.ui.tiles.SunVector,
+                    tileColor = androidx.compose.ui.graphics.Color(0xFF1BA1E2),
+                )
+            }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
     }
 

@@ -83,6 +83,12 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Start menu over any app.** Tap start on the taskbar to open a start menu over whatever app is
   open, showing either your tiles or the app list (switch with *tiles* / *apps* at the top); tap start again, tap outside or press back to close it. Press
   and hold start to go to the home screen.
+- **Richer live tiles.** A music app's tile shows the song playing with its album art and a
+  play/pause button. The calendar's tile shows your next event ("in 25 min", "tomorrow 9:00").
+  The contacts app's tile is a mosaic of contact photos that swap one at a time. The weather tile
+  shows the temperature, conditions and today's high and low, from Open-Meteo using your rough
+  location; if the phone has no weather app, Metro adds its own Weather tile to the app list.
+  Each can be turned off under settings → start → live tiles.
 - **Universal search.** Pull down on the tiles to search apps, people (asks for contacts access
   the first time), settings pages and the web at once. Matching is forgiving: "gm" finds Google
   Maps, "wtsp" finds WhatsApp. Enter opens the top result; typing a web address opens it.

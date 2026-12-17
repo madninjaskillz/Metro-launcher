@@ -15,6 +15,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import dev.metro.launcher.data.LauncherStore
 import dev.metro.launcher.data.GlassBackdrop
 import dev.metro.launcher.data.RecentPhotos
+import dev.metro.launcher.data.Agenda
+import dev.metro.launcher.data.NowPlaying
+import dev.metro.launcher.data.PeoplePhotos
+import dev.metro.launcher.data.Weather
 import dev.metro.launcher.data.IconPacks
 import dev.metro.launcher.data.WallpaperAccent
 import dev.metro.launcher.data.AppCatalog
@@ -231,6 +235,9 @@ class MainActivity : ComponentActivity() {
                 PermissionTarget.UsageAccess -> Permissions.usageAccessIntent()
                 PermissionTarget.DefaultHome -> Permissions.homeIntent()
                 PermissionTarget.RestrictedSettings -> Permissions.appDetailsIntent(this)
+                PermissionTarget.Calendar -> runtime(android.Manifest.permission.READ_CALENDAR)
+                PermissionTarget.Contacts -> runtime(android.Manifest.permission.READ_CONTACTS)
+                PermissionTarget.Location -> runtime(android.Manifest.permission.ACCESS_COARSE_LOCATION)
                 PermissionTarget.Photos -> {
                     // A runtime permission: Android asks in a dialog; once denied twice, app info is the only way.
                     if (Permissions.hasPhotos(this)) Permissions.appDetailsIntent(this)
@@ -291,6 +298,26 @@ class MainActivity : ComponentActivity() {
         return handled
     }
 
+    /** Asks for a runtime permission, or opens app info once Android stops asking. Null when a dialog is showing. */
+    private fun runtime(permission: String): Intent? =
+        if (Permissions.has(this, permission)) Permissions.appDetailsIntent(this)
+        else { livePermission.launch(permission); null }
+
+    private val livePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.refreshPermissions()
+        refreshLiveSources(forceWeather = true)
+    }
+
+    /** Re-reads what the richer live tiles show: calendar, contact photos, weather, music. */
+    private fun refreshLiveSources(forceWeather: Boolean = false) {
+        runCatching { NowPlaying.start(this) }
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { Agenda.refresh(this@MainActivity) } }
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { PeoplePhotos.refresh(this@MainActivity) } }
+        if (LauncherStore.settings.value.weatherTile) {
+            lifecycleScope.launch(Dispatchers.IO) { runCatching { Weather.refresh(this@MainActivity, forceWeather) } }
+        }
+    }
+
     private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.refreshPermissions()
         lifecycleScope.launch(Dispatchers.IO) { RecentPhotos.refresh(this@MainActivity) }
@@ -323,6 +350,7 @@ class MainActivity : ComponentActivity() {
         }
         vm.refreshPermissions()
         lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }
+        refreshLiveSources()
         lifecycleScope.launch(Dispatchers.IO) { runCatching { IconPacks.refreshInstalled(this@MainActivity) } }
         // The wallpaper may have been changed elsewhere; drop the glass copy if so.
         if (LauncherStore.settings.value.tileGlass) {

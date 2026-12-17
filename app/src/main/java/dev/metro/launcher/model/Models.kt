@@ -169,6 +169,16 @@ data class LauncherSettings(
     val accentFromWallpaper: Boolean = false,
     /** Light vibration ticks on long-press, drags and snaps. */
     val haptics: Boolean = true,
+    /** Music apps' tiles show what's playing, with play/pause. */
+    val musicTile: Boolean = true,
+    /** The calendar app's tile shows your next event. */
+    val calendarTile: Boolean = true,
+    /** The contacts app's tile cycles through contact photos. */
+    val peopleTile: Boolean = true,
+    /** The weather tile shows the local weather. */
+    val weatherTile: Boolean = true,
+    /** 0 = by region, 1 = °C, 2 = °F. */
+    val weatherUnits: Int = 0,
     /** Package of the icon pack used for tile icons, or null for the apps' own icons. */
     val iconPack: String? = null,
     /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */
@@ -211,6 +221,9 @@ data class PermissionState(
     val isDefaultHome: Boolean = false,
     /** Can read photos, for the photos live tile (true with partial "selected photos" access too). */
     val photos: Boolean = false,
+    val calendar: Boolean = false,
+    val contacts: Boolean = false,
+    val location: Boolean = false,
 )
 
 /** Where a fold or hinge sits, in dp from the top-left of the window. */

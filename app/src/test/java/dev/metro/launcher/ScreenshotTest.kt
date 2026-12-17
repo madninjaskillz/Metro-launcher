@@ -549,4 +549,57 @@ class ScreenshotTest {
         shot("28_universal_search")
     }
 
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun richLiveTiles() {
+        fun picture(seed: Int, size: Int = 200): androidx.compose.ui.graphics.ImageBitmap {
+            val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            val hues = floatArrayOf(20f, 200f, 320f, 140f, 45f, 260f, 0f, 180f, 90f)
+            c.drawColor(android.graphics.Color.HSVToColor(floatArrayOf(hues[seed % hues.size], 0.45f, 0.75f)))
+            val p = android.graphics.Paint().apply { color = android.graphics.Color.HSVToColor(floatArrayOf(hues[(seed + 3) % hues.size], 0.25f, 0.95f)) }
+            c.drawCircle(size / 2f, size * 0.4f, size * 0.2f, p)
+            c.drawOval(size * 0.15f, size * 0.68f, size * 0.85f, size * 1.2f, p)
+            return bmp.asImageBitmap()
+        }
+        val art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            val c = android.graphics.Canvas(b)
+            val paint = android.graphics.Paint()
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 300f, 300f, 0xFF8E2DE2.toInt(), 0xFFF27121.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, 300f, 300f, paint)
+        }.asImageBitmap()
+        val clock = System.currentTimeMillis()
+        dev.metro.launcher.data.NowPlaying.tracks.value = mapOf(
+            music.packageName to dev.metro.launcher.data.NowPlaying.Track(music.packageName, "Northern Lights", "The Quiet Hours", art, true),
+        )
+        dev.metro.launcher.data.Agenda.calendarPackages.value = setOf(calendar.packageName)
+        dev.metro.launcher.data.Agenda.next.value =
+            dev.metro.launcher.data.Agenda.Event("Design review", clock + 40 * 60_000, clock + 100 * 60_000, false, "Room 4")
+        dev.metro.launcher.data.PeoplePhotos.contactPackages.value = setOf(people.packageName)
+        dev.metro.launcher.data.PeoplePhotos.photos.value = List(12) { picture(it) }
+        dev.metro.launcher.data.Weather.now.value = dev.metro.launcher.data.Weather.Now(7.4, 2, 9.0, 3.6, true, "London", clock)
+        val rich = listOf(
+            TileModel(people.key, people, TileSize.Wide, null),
+            TileModel(calendar.key, calendar, TileSize.Wide, null),
+            TileModel(music.key, music, TileSize.Wide, null),
+            TileModel(weather.key, weather, TileSize.Medium, null),
+            TileModel(phone.key, phone, TileSize.Medium, null),
+            TileModel(maps.key, maps, TileSize.Small, null),
+            TileModel(store.key, store, TileSize.Small, null),
+            TileModel(settingsApp.key, settingsApp, TileSize.Small, null),
+            TileModel(wallet.key, wallet, TileSize.Small, null),
+            TileModel(browser.key, browser, TileSize.Wide, null),
+        )
+        try {
+            compose.setContent { Launcher(ui = baseUi.copy(tiles = rich)) }
+            shot("29_rich_live_tiles")
+        } finally {
+            dev.metro.launcher.data.NowPlaying.tracks.value = emptyMap()
+            dev.metro.launcher.data.Agenda.next.value = null
+            dev.metro.launcher.data.PeoplePhotos.photos.value = emptyList()
+            dev.metro.launcher.data.Weather.now.value = null
+        }
+    }
+
 }
