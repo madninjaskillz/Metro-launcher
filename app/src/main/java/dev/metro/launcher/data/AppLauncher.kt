@@ -1,0 +1,58 @@
+package dev.metro.launcher.data
+
+import android.app.ActivityManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+
+object AppLauncher {
+    fun launchKey(context: Context, key: String, adjacent: Boolean = false) {
+        val cn = ComponentName.unflattenFromString(key) ?: return
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn)
+        start(context, intent, adjacent)
+    }
+
+    fun launchPackage(context: Context, pkg: String, adjacent: Boolean = false) {
+        val key = AppCatalog.byPackage(pkg)?.key
+        if (key != null) return launchKey(context, key, adjacent)
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
+        start(context, intent, adjacent)
+    }
+
+    private fun start(context: Context, intent: Intent, adjacent: Boolean) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        // Side by side: on large screens (Android 12L+) this opens the app next to the current one.
+        if (adjacent) intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "Can't open that app", Toast.LENGTH_SHORT).show()
+        } catch (e: SecurityException) {
+            Toast.makeText(context, "Can't open that app", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openSettings(context: Context, intent: Intent) {
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: ActivityNotFoundException) {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    fun appInfo(context: Context, pkg: String) =
+        openSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)))
+
+    fun uninstall(context: Context, pkg: String) =
+        openSettings(context, Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))
+
+    /** Third-party apps can only ask Android to stop an app's background processes; the task itself stays. */
+    fun close(context: Context, pkg: String) {
+        context.getSystemService(ActivityManager::class.java)?.killBackgroundProcesses(pkg)
+        RecentApps.remove(pkg)
+    }
+}

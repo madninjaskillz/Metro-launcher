@@ -1,0 +1,114 @@
+package dev.metro.launcher
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.metro.launcher.data.AppCatalog
+import dev.metro.launcher.data.AppLauncher
+import dev.metro.launcher.data.DefaultTiles
+import dev.metro.launcher.data.LauncherStore
+import dev.metro.launcher.data.LiveTileHub
+import dev.metro.launcher.data.Permissions
+import dev.metro.launcher.model.AppEntry
+import dev.metro.launcher.model.LauncherSettings
+import dev.metro.launcher.model.PermissionState
+import dev.metro.launcher.model.PinnedTile
+import dev.metro.launcher.model.TileModel
+import dev.metro.launcher.model.TileSize
+import dev.metro.launcher.ui.LauncherUi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * Launcher state. It lives in a ViewModel, outside the UI, so rotating or unfolding the
+ * phone swaps the layout without losing edit mode, search text or settings.
+ */
+class LauncherViewModel(app: Application) : AndroidViewModel(app) {
+    private val editingKey = MutableStateFlow<String?>(null)
+    private val query = MutableStateFlow("")
+    private val showSettings = MutableStateFlow(false)
+    private val permissions = MutableStateFlow(PermissionState())
+
+    /** Fired when the home button is pressed while the launcher is already open. */
+    val homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val tiles: StateFlow<List<TileModel>> = combine(
+        LauncherStore.tiles, AppCatalog.apps, AppCatalog.loaded, LiveTileHub.data,
+    ) { pins, apps, loaded, live ->
+        if (pins == null) {
+            if (loaded) LauncherStore.setTiles(DefaultTiles.build(getApplication(), apps))
+            return@combine emptyList()
+        }
+        val byKey = apps.associateBy { it.key }
+        pins.mapNotNull { pin ->
+            val entry = byKey[pin.key] ?: return@mapNotNull if (loaded) null else TileModel(pin.key, null, pin.size, null)
+            TileModel(pin.key, entry, pin.size, live[entry.packageName])
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private data class Chrome(val editing: String?, val query: String, val settingsOpen: Boolean, val perms: PermissionState)
+
+    private val chrome = combine(editingKey, query, showSettings, permissions) { e, q, s, p -> Chrome(e, q, s, p) }
+
+    val ui: StateFlow<LauncherUi> = combine(tiles, AppCatalog.apps, chrome, LauncherStore.settings) { t, a, c, s ->
+        LauncherUi(t, a, c.editing, c.query, c.settingsOpen, s, c.perms)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUi())
+
+    fun refreshPermissions() {
+        permissions.value = Permissions.state(getApplication())
+    }
+
+    fun onHome() {
+        editingKey.value = null
+        showSettings.value = false
+        query.value = ""
+        viewModelScope.launch { homePressed.emit(Unit) }
+    }
+
+    fun openTile(tile: TileModel) = AppLauncher.launchKey(getApplication(), tile.key)
+    fun launch(app: AppEntry) = AppLauncher.launchKey(getApplication(), app.key)
+    fun launchSideBySide(app: AppEntry) = AppLauncher.launchKey(getApplication(), app.key, adjacent = true)
+
+    fun startEdit(key: String) { editingKey.value = key }
+    fun exitEdit() { editingKey.value = null }
+
+    private fun pins(): List<PinnedTile> = LauncherStore.tiles.value.orEmpty()
+
+    fun moveTile(from: Int, to: Int) {
+        val list = pins().toMutableList()
+        if (from !in list.indices || to !in list.indices) return
+        list.add(to, list.removeAt(from))
+        LauncherStore.setTiles(list)
+    }
+
+    fun resizeTile(key: String) {
+        LauncherStore.setTiles(pins().map { if (it.key == key) it.copy(size = it.size.next()) else it })
+    }
+
+    fun unpinTile(key: String) {
+        LauncherStore.setTiles(pins().filterNot { it.key == key })
+        editingKey.value = null
+    }
+
+    fun pin(app: AppEntry) {
+        if (pins().any { it.key == app.key }) return
+        LauncherStore.setTiles(pins() + PinnedTile(app.key, TileSize.Medium))
+    }
+
+    fun pinToTaskbar(app: AppEntry) {
+        val current = LauncherStore.taskbar.value ?: defaultTaskbar()
+        if (app.packageName !in current) LauncherStore.setTaskbar(current + app.packageName)
+    }
+
+    private fun defaultTaskbar(): List<String> = tiles.value.mapNotNull { it.app?.packageName }.distinct().take(5)
+
+    fun setQuery(q: String) { query.value = q }
+    fun openSettings() { showSettings.value = true }
+    fun closeSettings() { showSettings.value = false }
+    fun changeSettings(transform: (LauncherSettings) -> LauncherSettings) = LauncherStore.updateSettings(transform)
+}

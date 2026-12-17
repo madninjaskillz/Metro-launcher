@@ -1,0 +1,253 @@
+package dev.metro.launcher
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.metro.launcher.model.AppEntry
+import dev.metro.launcher.model.Hinge
+import dev.metro.launcher.model.LiveItem
+import dev.metro.launcher.model.LiveTileData
+import dev.metro.launcher.model.PermissionState
+import dev.metro.launcher.model.TileModel
+import dev.metro.launcher.model.TileSize
+import dev.metro.launcher.ui.LauncherScreen
+import dev.metro.launcher.ui.LauncherScrollState
+import dev.metro.launcher.ui.LauncherUi
+import dev.metro.launcher.ui.LauncherCallbacks
+import dev.metro.launcher.ui.apps.AppList
+import dev.metro.launcher.ui.apps.AppListActions
+import dev.metro.launcher.ui.system.TaskSwitcher
+import dev.metro.launcher.ui.system.Taskbar
+import dev.metro.launcher.ui.theme.MetroTheme
+import dev.metro.launcher.ui.theme.MetroType
+import dev.metro.launcher.ui.theme.accentAt
+import dev.metro.launcher.ui.tiles.LocalPreviewBackFaces
+import dev.metro.launcher.ui.tiles.LocalTileAnimations
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private fun app(name: String, icon: ImageVector, color: Color? = null) =
+    AppEntry(key = "demo.$name/.Main", packageName = "demo.$name", label = name, vector = icon, tileColor = color)
+
+private val people = app("People", Icons.Filled.Person)
+private val phone = app("Phone", Icons.Filled.Phone)
+private val messaging = app("Messaging", Icons.Filled.Email)
+private val mail = app("Outlook Mail", Icons.Filled.MailOutline, Color(0xFF0050EF))
+private val calendar = app("Calendar", Icons.Filled.DateRange)
+private val photos = app("Photos", Icons.Filled.Face)
+private val music = app("Music", Icons.Filled.PlayArrow, Color(0xFFFA6800))
+private val maps = app("Maps", Icons.Filled.LocationOn, Color(0xFF008A00))
+private val store = app("Store", Icons.Filled.ShoppingCart)
+private val weather = app("Weather", Icons.Filled.Star, Color(0xFF00ABA9))
+private val settingsApp = app("Settings", Icons.Filled.Settings)
+private val social = app("Social", Icons.Filled.ThumbUp, Color(0xFF6A00FF))
+private val wallet = app("Wallet", Icons.Filled.Lock)
+private val health = app("Health", Icons.Filled.Favorite, Color(0xFFD80073))
+private val browser = app("Browser", Icons.Filled.Search)
+private val news = app("News", Icons.Filled.Info, Color(0xFFA20025))
+private val alarms = app("Alarms", Icons.Filled.Notifications)
+private val home = app("Smart Home", Icons.Filled.Home)
+private val tools = app("Tools", Icons.Filled.Build)
+private val share = app("Files", Icons.Filled.Share)
+private val accounts = app("Accounts", Icons.Filled.AccountCircle)
+private val calls = app("Voicemail", Icons.Filled.Call)
+
+private val allApps = listOf(
+    accounts, alarms, browser, calendar, share, health, maps, messaging, music, news, mail, people, phone, photos,
+    settingsApp, home, social, store, tools, calls, wallet, weather,
+).sortedBy { it.label.lowercase() }
+
+private val now = 1_700_000_000_000L
+private val tiles = listOf(
+    TileModel(people.key, people, TileSize.Wide, null),
+    TileModel(phone.key, phone, TileSize.Medium, LiveTileData(2, listOf(LiveItem("Missed call", "Sam Rivera, 2 minutes ago", now)))),
+    TileModel(messaging.key, messaging, TileSize.Medium, LiveTileData(3, listOf(LiveItem("Alex", "Are we still on for dinner at 7? I booked the table by the window.", now)))),
+    TileModel(mail.key, mail, TileSize.Wide, LiveTileData(12, listOf(LiveItem("Flight confirmation", "Your booking LHR to SFO on 4 January is confirmed. Check in opens 24 hours before departure.", now)))),
+    TileModel(calendar.key, calendar, TileSize.Wide, LiveTileData(0, listOf(LiveItem("Team stand-up", "10:00 to 10:15, Room 4", now)))),
+    TileModel(music.key, music, TileSize.Small, null),
+    TileModel(maps.key, maps, TileSize.Small, null),
+    TileModel(store.key, store, TileSize.Small, LiveTileData(5, emptyList())),
+    TileModel(settingsApp.key, settingsApp, TileSize.Small, null),
+    TileModel(photos.key, photos, TileSize.Medium, null),
+    TileModel(weather.key, weather, TileSize.Medium, LiveTileData(0, listOf(LiveItem("London 7°", "Light rain, high 9° low 4°", now)))),
+    TileModel(social.key, social, TileSize.Small, LiveTileData(9, emptyList())),
+    TileModel(wallet.key, wallet, TileSize.Small, null),
+    TileModel(health.key, health, TileSize.Small, null),
+    TileModel(news.key, news, TileSize.Small, null),
+    TileModel(browser.key, browser, TileSize.Wide, null),
+)
+
+private val flipped = setOf(messaging.key, mail.key, calendar.key, weather.key)
+
+private val baseUi = LauncherUi(
+    tiles = tiles,
+    apps = allApps,
+    permissions = PermissionState(notificationAccess = true, accessibility = true, usageAccess = true, isDefaultHome = true),
+)
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun shot(name: String) = compose.onRoot().captureRoboImage("../screenshots/$name.png")
+
+    @Composable
+    private fun Launcher(ui: LauncherUi = baseUi, page: Int = 0, hinge: Hinge? = null, accent: Int = 4) {
+        CompositionLocalProvider(LocalTileAnimations provides false, LocalPreviewBackFaces provides flipped) {
+            MetroTheme(accentAt(accent), ui.settings.lightTheme) {
+                LauncherScreen(
+                    ui = ui,
+                    callbacks = LauncherCallbacks(),
+                    state = LauncherScrollState(rememberPagerState(initialPage = page) { 2 }, rememberScrollState(), rememberLazyListState()),
+                    hinge = hinge,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneStart() {
+        compose.setContent { Launcher() }
+        shot("01_phone_start")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneApps() {
+        compose.setContent { Launcher(page = 1) }
+        shot("02_phone_app_list")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneJumpList() {
+        compose.setContent {
+            MetroTheme(accentAt(4)) {
+                AppList(allApps, rememberLazyListState(), "", {}, AppListActions(), Modifier.fillMaxSize().background(Color.Black), initialJumpOpen = true)
+            }
+        }
+        shot("03_phone_letter_jump")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneEditMode() {
+        compose.setContent { Launcher(ui = baseUi.copy(editingKey = messaging.key), accent = 9) }
+        shot("04_phone_edit_mode")
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xxhdpi")
+    fun phoneLandscape() {
+        compose.setContent { Launcher() }
+        shot("05_phone_landscape")
+    }
+
+    @Test
+    @Config(qualifiers = "w851dp-h720dp-xhdpi")
+    fun unfolded() {
+        compose.setContent { Launcher(hinge = Hinge(vertical = true, separating = false, startDp = 425f, endDp = 425f)) }
+        shot("06_unfolded_two_pane")
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h851dp-xhdpi")
+    fun unfoldedPortrait() {
+        compose.setContent { Launcher(accent = 0) }
+        shot("07_unfolded_rotated")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun taskbarOverApp() {
+        compose.setContent {
+            MetroTheme(accentAt(4)) {
+                Box(Modifier.fillMaxSize().background(Color(0xFFF2F2F2))) {
+                    Column(Modifier.padding(32.dp)) {
+                        Text("Some other app", style = MetroType.pivot, color = Color.Black)
+                        Text("The Metro taskbar sits along the bottom while you use other apps on the big screen.", style = MetroType.body, color = Color.DarkGray)
+                    }
+                    Taskbar(
+                        pinned = listOf(phone, messaging, mail, browser, photos),
+                        recent = listOf(maps, music, mail, settingsApp),
+                        foregroundPackage = mail.packageName,
+                        onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        shot("08_taskbar")
+    }
+
+    @Test
+    @Config(qualifiers = "w851dp-h720dp-xhdpi")
+    fun taskSwitcher() {
+        compose.setContent {
+            MetroTheme(accentAt(4)) {
+                TaskSwitcher(listOf(mail, maps, music, browser, settingsApp), {}, {}, {}, {}, {})
+            }
+        }
+        shot("09_task_switcher")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun settings() {
+        compose.setContent { Launcher(ui = baseUi.copy(showSettings = true, permissions = PermissionState(notificationAccess = true))) }
+        shot("10_settings")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun lightTheme() {
+        compose.setContent { Launcher(ui = baseUi.copy(settings = baseUi.settings.copy(lightTheme = true)), accent = 12) }
+        shot("11_phone_light")
+    }
+}

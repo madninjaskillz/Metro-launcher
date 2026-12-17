@@ -1,0 +1,49 @@
+package dev.metro.launcher.data
+
+import android.app.AppOpsManager
+import android.app.role.RoleManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Process
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import dev.metro.launcher.model.PermissionState
+import dev.metro.launcher.service.TaskbarService
+
+object Permissions {
+    fun state(context: Context) = PermissionState(
+        notificationAccess = hasNotificationAccess(context),
+        accessibility = hasAccessibility(context),
+        usageAccess = hasUsageAccess(context),
+        isDefaultHome = isDefaultHome(context),
+    )
+
+    fun hasNotificationAccess(context: Context) =
+        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+    fun hasAccessibility(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(context, TaskbarService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    fun hasUsageAccess(context: Context): Boolean {
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
+        return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) ==
+            AppOpsManager.MODE_ALLOWED
+    }
+
+    fun isDefaultHome(context: Context): Boolean =
+        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+
+    fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    fun accessibilityIntent() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    fun usageAccessIntent() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+    fun homeIntent() = Intent(Settings.ACTION_HOME_SETTINGS)
+
+    /** On Android 13+ sideloaded apps must be allowed "restricted settings" here before accessibility can be enabled. */
+    fun appDetailsIntent(context: Context) =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+}
