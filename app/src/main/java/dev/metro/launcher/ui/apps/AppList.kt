@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,8 @@ data class AppListActions(
     val onUninstall: (AppEntry) -> Unit = {},
     val onHide: (AppEntry) -> Unit = {},
     val onOpenSettings: () -> Unit = {},
+    /** Opens the widget picker, for one app or (null) all of them. */
+    val onAddWidget: (String?) -> Unit = {},
     val onToggleGroup: (Char) -> Unit = {},
     val onSetAllCollapsed: (Set<Char>) -> Unit = {},
     /** Set on big screens: folds the whole app list away to give the tiles the full width. */
@@ -136,6 +139,7 @@ fun AppList(
         onQueryChange("")
     }
 
+    val widgetApps by dev.metro.launcher.data.Widgets.providerPackages.collectAsState()
     val appRow: @Composable (AppEntry) -> Unit = { app ->
         Box {
             Row(
@@ -159,9 +163,10 @@ fun AppList(
                 Text(app.label, style = itemStyle, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = menuFor == app.key, onDismissRequest = { menuFor = null }) {
-                listOf(
+                listOf<Pair<String, (AppEntry) -> Unit>>(
                     "pin to start" to actions.onPin,
                     "pin to taskbar" to actions.onPinTaskbar,
+                    *(if (app.packageName in widgetApps) arrayOf<Pair<String, (AppEntry) -> Unit>>("add widget" to { a: AppEntry -> actions.onAddWidget(a.packageName) }) else emptyArray()),
                     "open side by side" to actions.onOpenSideBySide,
                     "hide from list" to actions.onHide,
                     "app info" to actions.onAppInfo,

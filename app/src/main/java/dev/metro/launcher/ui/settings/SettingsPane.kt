@@ -64,6 +64,7 @@ fun SettingsPane(
     onWallpaper: (WallpaperSource) -> Unit = {},
     initialTab: Int = 0,
     onBackup: () -> Unit = {},
+    onAddWidget: () -> Unit = {},
     onRestore: () -> Unit = {},
 ) {
     val palette = LocalMetro.current
@@ -246,6 +247,9 @@ fun SettingsPane(
                         if (weatherStatus.isNotEmpty()) " $weatherStatus" else "",
                 )
             }
+            Section("widgets")
+            Caption("Put any app's Android widget on start as a tile. You can also press and hold an app in the list and pick \"add widget\".")
+            Chip("add a widget", selected = true, onClick = onAddWidget)
             if (settings.liveTiles) {
                 Choice("flip speed", listOf("slow", "normal", "fast"), settings.flipSpeed) { i -> onChange { it.copy(flipSpeed = i) } }
             }

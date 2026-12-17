@@ -89,6 +89,10 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   shows the temperature, conditions and today's high and low, from Open-Meteo using your rough
   location; if the phone has no weather app, Metro adds its own Weather tile to the app list.
   Each can be turned off under settings → start → live tiles.
+- **Widgets in tiles.** Settings → start → widgets → *add a widget*, or press and hold an app in
+  the list and pick *add widget*. The widget joins the end of start as a tile sized to fit it, and
+  can be moved, resized and unpinned like any tile (edit mode covers it so holds move the tile).
+  Android asks once for permission to place widgets.
 - **Universal search.** Pull down on the tiles to search apps, people (asks for contacts access
   the first time), settings pages and the web at once. Matching is forgiving: "gm" finds Google
   Maps, "wtsp" finds WhatsApp. Enter opens the top result; typing a web address opens it.

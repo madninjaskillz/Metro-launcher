@@ -193,7 +193,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         // Unpinning a drawer keeps its tiles: they go back on start.
         if (pins().firstOrNull { it.key == key }?.isDrawer == true) return ungroup(key)
         LauncherStore.setTiles(pins().filterNot { it.key == key })
+        dev.metro.launcher.data.Widgets.idOf(key)?.let { dev.metro.launcher.data.Widgets.delete(getApplication(), it) }
         editingKey.value = null
+    }
+
+    /** Puts a bound (and set up) widget on start, at the end. */
+    fun pinWidget(id: Int, size: TileSize) {
+        LauncherStore.setTiles(pins() + PinnedTile(dev.metro.launcher.data.Widgets.keyOf(id), size))
     }
 
     fun pin(app: AppEntry) {

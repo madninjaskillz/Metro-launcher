@@ -120,6 +120,8 @@ data class TileModel(
     val customLabel: String? = null,
     /** Set for a drawer: the tiles inside it. */
     val children: List<TileModel>? = null,
+    /** Set for a tile that hosts an Android widget. */
+    val widgetId: Int? = null,
 ) {
     val isDrawer: Boolean get() = children != null
     val label: String get() = customLabel ?: app?.label ?: if (isDrawer) "drawer" else ""

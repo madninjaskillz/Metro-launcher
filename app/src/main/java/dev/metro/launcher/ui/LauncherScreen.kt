@@ -150,6 +150,7 @@ data class LauncherCallbacks(
     val onUnhide: (String) -> Unit = {},
     val onPickImportFile: () -> Unit = {},
     val onBackup: () -> Unit = {},
+    val onAddWidget: () -> Unit = {},
     val onRestore: () -> Unit = {},
     val onWallpaper: (dev.metro.launcher.ui.settings.WallpaperSource) -> Unit = {},
     val onApplyImport: (replace: Boolean) -> Unit = {},
@@ -321,6 +322,7 @@ fun LauncherScreen(
                 onImport = callbacks.onPickImportFile,
                 onWallpaper = callbacks.onWallpaper,
                 onBackup = callbacks.onBackup,
+                onAddWidget = callbacks.onAddWidget,
                 onRestore = callbacks.onRestore,
             )
         }

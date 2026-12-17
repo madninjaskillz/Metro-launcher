@@ -19,6 +19,7 @@ import dev.metro.launcher.data.Agenda
 import dev.metro.launcher.data.NowPlaying
 import dev.metro.launcher.data.PeoplePhotos
 import dev.metro.launcher.data.Weather
+import dev.metro.launcher.data.Widgets
 import dev.metro.launcher.data.IconPacks
 import dev.metro.launcher.data.WallpaperAccent
 import dev.metro.launcher.data.AppCatalog
@@ -35,6 +36,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -175,7 +179,18 @@ class MainActivity : ComponentActivity() {
                     LocalTileEntrance provides entrance,
                     LocalTilt provides if (wantsTilt) tiltSensor.tilt else null,
                 ) {
-                    LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
+                    androidx.compose.foundation.layout.Box {
+                        LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
+                        widgetPickerFor?.let { pkg ->
+                            dev.metro.launcher.ui.widgets.WidgetPicker(
+                                packageName = pkg.ifEmpty { null },
+                                columns = ui.settings.phoneColumns,
+                                onPick = ::addWidget,
+                                onClose = { widgetPickerFor = null },
+                                contentPadding = androidx.compose.foundation.layout.WindowInsets.systemBars.asPaddingValues(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -183,6 +198,10 @@ class MainActivity : ComponentActivity() {
 
     private fun callbacks(backup: () -> Unit, restore: () -> Unit, pickImportFile: () -> Unit, pickPhoto: () -> Unit) = LauncherCallbacks(
         onBackup = backup,
+        onAddWidget = {
+            vm.closeSettings()
+            widgetPickerFor = ""
+        },
         onRestore = restore,
         onOpenTile = vm::openTile,
         onStartEdit = vm::startEdit,
@@ -200,6 +219,7 @@ class MainActivity : ComponentActivity() {
             onUninstall = { AppLauncher.uninstall(this, it.packageName) },
             onHide = vm::hide,
             onOpenSettings = vm::openSettings,
+            onAddWidget = { widgetPickerFor = it ?: "" },
             onToggleGroup = vm::toggleGroup,
             onSetAllCollapsed = vm::setCollapsedGroups,
         ),
@@ -298,6 +318,73 @@ class MainActivity : ComponentActivity() {
         return handled
     }
 
+    /** The widget picker, when open: "" lists every app's widgets, a package name just that app's. */
+    private var widgetPickerFor by androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var pendingWidget: Pair<Int, android.appwidget.AppWidgetProviderInfo>? = null
+
+    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val (id, info) = pendingWidget ?: return@registerForActivityResult
+        if (r.resultCode == RESULT_OK) configureOrPin(id, info) else dropPendingWidget()
+    }
+
+    /** Binds the chosen widget (asking Android's permission the first time), sets it up, then pins it. */
+    private fun addWidget(info: android.appwidget.AppWidgetProviderInfo) {
+        widgetPickerFor = null
+        val id = runCatching { Widgets.host(this).allocateAppWidgetId() }.getOrNull() ?: return
+        pendingWidget = id to info
+        if (runCatching { Widgets.manager(this).bindAppWidgetIdIfAllowed(id, info.provider) }.getOrDefault(false)) {
+            configureOrPin(id, info)
+        } else {
+            bindWidget.launch(
+                Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider),
+            )
+        }
+    }
+
+    private fun configureOrPin(id: Int, info: android.appwidget.AppWidgetProviderInfo) {
+        if (info.configure != null && !Widgets.configureOptional(info)) {
+            pendingWidget = id to info
+            val started = runCatching {
+                Widgets.host(this).startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIGURE_WIDGET, null)
+            }.isSuccess
+            if (started) return
+        }
+        pinWidget(id, info)
+    }
+
+    private fun pinWidget(id: Int, info: android.appwidget.AppWidgetProviderInfo) {
+        pendingWidget = null
+        val (w, h) = Widgets.cells(info, resources.displayMetrics.density, LauncherStore.settings.value.phoneColumns.coerceAtLeast(4))
+        vm.pinWidget(id, dev.metro.launcher.model.TileSize(w, h))
+        Toast.makeText(this, "Widget added to the end of start", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun dropPendingWidget() {
+        pendingWidget?.let { Widgets.delete(this, it.first) }
+        pendingWidget = null
+    }
+
+    @Deprecated("Widget setup screens still report back through onActivityResult.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_CONFIGURE_WIDGET) return
+        val (id, info) = pendingWidget ?: return
+        if (resultCode == RESULT_OK) pinWidget(id, info) else dropPendingWidget()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching { Widgets.host(this).startListening() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { Widgets.host(this).stopListening() }
+    }
+
     /** Asks for a runtime permission, or opens app info once Android stops asking. Null when a dialog is showing. */
     private fun runtime(permission: String): Intent? =
         if (Permissions.has(this, permission)) Permissions.appDetailsIntent(this)
@@ -351,6 +438,7 @@ class MainActivity : ComponentActivity() {
         vm.refreshPermissions()
         lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }
         refreshLiveSources()
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { Widgets.refresh(this@MainActivity) } }
         lifecycleScope.launch(Dispatchers.IO) { runCatching { IconPacks.refreshInstalled(this@MainActivity) } }
         // The wallpaper may have been changed elsewhere; drop the glass copy if so.
         if (LauncherStore.settings.value.tileGlass) {
@@ -376,5 +464,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_SETTINGS = "dev.metro.launcher.action.SETTINGS"
         const val ACTION_IMPORT = "dev.metro.launcher.action.IMPORT"
+        private const val REQ_CONFIGURE_WIDGET = 4711
     }
 }

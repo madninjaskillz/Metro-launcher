@@ -41,3 +41,13 @@ class LiveSourcesTest {
         assertEquals(false, n.isDay)
     }
 }
+
+class WidgetCellsTest {
+    @Test fun cells() {
+        org.junit.Assert.assertEquals(3 to 2, dev.metro.launcher.data.Widgets.cellsFrom(2, 1, 6))
+        org.junit.Assert.assertEquals(6 to 3, dev.metro.launcher.data.Widgets.cellsFrom(5, 2, 6))
+        org.junit.Assert.assertEquals(2 to 2, dev.metro.launcher.data.Widgets.cellsFromDp(110f, 110f, 6))
+        org.junit.Assert.assertEquals(dev.metro.launcher.data.Widgets.keyOf(7), "widget:7")
+        org.junit.Assert.assertEquals(7, dev.metro.launcher.data.Widgets.idOf("widget:7"))
+    }
+}

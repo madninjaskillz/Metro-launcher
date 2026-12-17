@@ -22,6 +22,9 @@ fun buildTileModels(
                 pin.color?.let { Color(it.toInt()) }, pin.label, children,
             )
         }
+        Widgets.idOf(pin.key)?.let { id ->
+            return@mapNotNull TileModel(pin.key, null, pin.size, null, pin.color?.let { Color(it.toInt()) }, pin.label, widgetId = id)
+        }
         val entry = byKey[pin.key] ?: return@mapNotNull if (loaded) null else TileModel(pin.key, null, pin.size, null)
         TileModel(pin.key, entry, pin.size, live[entry.packageName], pin.color?.let { Color(it.toInt()) }, pin.label)
     }

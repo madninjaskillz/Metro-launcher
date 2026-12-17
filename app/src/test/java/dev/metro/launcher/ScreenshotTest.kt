@@ -602,4 +602,33 @@ class ScreenshotTest {
         }
     }
 
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun widgetPicker() {
+        fun preview(color: Int): androidx.compose.ui.graphics.ImageBitmap {
+            val b = android.graphics.Bitmap.createBitmap(240, 160, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            val p = android.graphics.Paint().apply { this.color = color }
+            c.drawRoundRect(0f, 0f, 240f, 160f, 24f, 24f, p)
+            p.color = 0x66FFFFFF
+            c.drawRoundRect(20f, 30f, 180f, 50f, 10f, 10f, p)
+            c.drawRoundRect(20f, 70f, 220f, 90f, 10f, 10f, p)
+            c.drawRoundRect(20f, 110f, 140f, 130f, 10f, 10f, p)
+            return b.asImageBitmap()
+        }
+        val choices = listOf(
+            dev.metro.launcher.ui.widgets.WidgetChoice(null, "Calendar", "Schedule", preview(0xFF1BA1E2.toInt()), 4 to 3),
+            dev.metro.launcher.ui.widgets.WidgetChoice(null, "Calendar", "Month", preview(0xFF0050EF.toInt()), 4 to 4),
+            dev.metro.launcher.ui.widgets.WidgetChoice(null, "Clock", "Digital clock", preview(0xFF333333.toInt()), 4 to 2),
+            dev.metro.launcher.ui.widgets.WidgetChoice(null, "Notes", "Note", preview(0xFFF0A30A.toInt()), 2 to 2),
+        )
+        compose.setContent {
+            dev.metro.launcher.ui.theme.MetroTheme(baseUi.settings) {
+                dev.metro.launcher.ui.widgets.WidgetPicker(null, 6, {}, {}, preview = choices)
+            }
+        }
+        shot("30_widget_picker")
+    }
+
 }

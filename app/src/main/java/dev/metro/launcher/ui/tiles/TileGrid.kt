@@ -297,7 +297,11 @@ fun TileGrid(
                             }
                             .semantics { contentDescription = tile.label },
                     ) {
-                        MetroTile(tile, Modifier.matchParentSize())
+                        if (tile.widgetId != null) {
+                            dev.metro.launcher.ui.widgets.WidgetTile(tile, editing = editingKey != null, modifier = Modifier.matchParentSize())
+                        } else {
+                            MetroTile(tile, Modifier.matchParentSize())
+                        }
                         if (isEditing && !isDragging) {
                             EditButton(
                                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
