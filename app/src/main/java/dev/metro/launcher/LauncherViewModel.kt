@@ -54,13 +54,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val customisingKey = MutableStateFlow<String?>(null)
+    private val openDrawerKey = MutableStateFlow<String?>(null)
     private val importPreview = MutableStateFlow<ImportPreview?>(null)
 
     private data class Chrome(val editing: String?, val query: String, val settingsOpen: Boolean, val perms: PermissionState)
-    private data class Dialogs(val customising: String?, val import: ImportPreview?)
+    private data class Dialogs(val customising: String?, val import: ImportPreview?, val drawer: String?)
 
     private val chrome = combine(editingKey, query, showSettings, permissions) { e, q, s, p -> Chrome(e, q, s, p) }
-    private val dialogs = combine(customisingKey, importPreview) { c, i -> Dialogs(c, i) }
+    private val dialogs = combine(customisingKey, importPreview, openDrawerKey) { c, i, d -> Dialogs(c, i, d) }
 
     val ui: StateFlow<LauncherUi> = combine(tiles, AppCatalog.apps, chrome, LauncherStore.settings, dialogs) { t, a, c, s, d ->
         LauncherUi(
@@ -74,6 +75,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             customisingKey = d.customising,
             importPreview = d.import,
             hiddenApps = a.filter { it.key in s.hiddenApps },
+            openDrawerKey = d.drawer,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherUi())
 
@@ -83,16 +85,80 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onHome() {
         editingKey.value = null
+        openDrawerKey.value = null
         showSettings.value = false
         query.value = ""
         viewModelScope.launch { homePressed.emit(Unit) }
     }
 
-    fun openTile(tile: TileModel) = AppLauncher.launchKey(getApplication(), tile.key)
+    fun openTile(tile: TileModel) {
+        if (tile.isDrawer) {
+            openDrawerKey.value = if (openDrawerKey.value == tile.key) null else tile.key
+        } else {
+            openDrawerKey.value = null
+            AppLauncher.launchKey(getApplication(), tile.key)
+        }
+    }
+
+    fun openChild(tile: TileModel) = AppLauncher.launchKey(getApplication(), tile.key)
+
+    /** Puts a start tile into a drawer, making a new drawer in its place when [drawerKey] is null. */
+    fun addToDrawer(tileKey: String, drawerKey: String?) {
+        val list = pins().toMutableList()
+        val index = list.indexOfFirst { it.key == tileKey }
+        if (index < 0 || list[index].isDrawer) return
+        val tile = list[index]
+        if (drawerKey == null) {
+            list[index] = PinnedTile(PinnedTile.newDrawerKey(), TileSize.Medium, children = listOf(tile))
+        } else {
+            val d = list.indexOfFirst { it.key == drawerKey }
+            if (d < 0) return
+            list[d] = list[d].copy(children = list[d].children.orEmpty() + tile)
+            list.removeAt(index)
+        }
+        LauncherStore.setTiles(list)
+        customisingKey.value = null
+        editingKey.value = null
+    }
+
+    /** Takes a tile out of a drawer and puts it back on start, just after the drawer. Empty drawers go away. */
+    fun removeFromDrawer(drawerKey: String, childKey: String) {
+        val list = pins().toMutableList()
+        val d = list.indexOfFirst { it.key == drawerKey }
+        if (d < 0) return
+        val drawer = list[d]
+        val child = drawer.children.orEmpty().firstOrNull { it.key == childKey } ?: return
+        val rest = drawer.children.orEmpty() - child
+        if (rest.isEmpty()) {
+            list[d] = child
+            customisingKey.value = null
+        } else {
+            list[d] = drawer.copy(children = rest)
+            list.add(d + 1, child)
+        }
+        LauncherStore.setTiles(list)
+    }
+
+    /** Empties a drawer: its tiles go back on start where the drawer was. */
+    fun ungroup(drawerKey: String) {
+        val list = pins().toMutableList()
+        val d = list.indexOfFirst { it.key == drawerKey }
+        if (d < 0) return
+        val kids = list[d].children.orEmpty()
+        list.removeAt(d)
+        list.addAll(d, kids)
+        LauncherStore.setTiles(list)
+        customisingKey.value = null
+        editingKey.value = null
+        if (openDrawerKey.value == drawerKey) openDrawerKey.value = null
+    }
     fun launch(app: AppEntry) = AppLauncher.launchKey(getApplication(), app.key)
     fun launchSideBySide(app: AppEntry) = AppLauncher.launchKey(getApplication(), app.key, adjacent = true)
 
-    fun startEdit(key: String) { editingKey.value = key }
+    fun startEdit(key: String) {
+        editingKey.value = key
+        openDrawerKey.value = null
+    }
     fun exitEdit() { editingKey.value = null }
 
     private fun pins(): List<PinnedTile> = LauncherStore.tiles.value.orEmpty()
@@ -109,6 +175,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun unpinTile(key: String) {
+        // Unpinning a drawer keeps its tiles: they go back on start.
+        if (pins().firstOrNull { it.key == key }?.isDrawer == true) return ungroup(key)
         LauncherStore.setTiles(pins().filterNot { it.key == key })
         editingKey.value = null
     }

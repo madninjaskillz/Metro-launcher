@@ -29,6 +29,8 @@ object LauncherImport {
         val label: String?,
         val order: Long?,
         val seen: Int,
+        /** Set for a drawer (folder of tiles). */
+        val children: List<Record>? = null,
     )
 
     private val tokenRegex = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+(?:/[A-Za-z0-9_.$]+)?")
@@ -49,23 +51,33 @@ object LauncherImport {
         fun toResult(): Result {
             var chosen = records.toList()
             // If some records carry a tile size, the rest are probably the app drawer: keep only tiles.
-            if (chosen.any { it.size != null }) chosen = chosen.filter { it.size != null }
-            if (chosen.any { it.order != null }) {
-                chosen = chosen.sortedWith(compareBy<Record> { it.order ?: Long.MAX_VALUE }.thenBy { it.seen })
-            }
-            val tiles = LinkedHashMap<String, PinnedTile>()
-            for (r in chosen) {
-                val key = r.component?.takeIf { it in keys } ?: apps.firstOrNull { it.packageName == r.pkg }?.key ?: continue
-                if (key !in tiles) tiles[key] = PinnedTile(key, r.size ?: TileSize.Medium, r.color, r.label?.takeIf { l -> apps.none { it.key == key && it.label == l } })
-            }
-            if (tiles.isEmpty()) {
+            if (chosen.any { it.size != null && it.children == null }) chosen = chosen.filter { it.size != null || it.children != null }
+            val tiles = toTiles(chosen, LinkedHashSet())
+            val result = if (tiles.isEmpty()) {
                 // Last resort: installed package names in the order they appear in the file.
-                textHits.forEach { pkg ->
-                    val key = apps.firstOrNull { it.packageName == pkg }?.key ?: return@forEach
-                    if (key !in tiles) tiles[key] = PinnedTile(key, TileSize.Medium)
+                val seen = LinkedHashSet<String>()
+                textHits.mapNotNull { pkg ->
+                    val key = apps.firstOrNull { it.packageName == pkg }?.key ?: return@mapNotNull null
+                    if (seen.add(key)) PinnedTile(key, TileSize.Medium) else null
                 }
+            } else tiles
+            return Result(result, formats.joinToString(", ").ifEmpty { "unknown" })
+        }
+
+        private fun toTiles(list: List<Record>, used: MutableSet<String>): List<PinnedTile> {
+            val ordered = if (list.any { it.order != null }) {
+                list.sortedWith(compareBy<Record> { it.order ?: Long.MAX_VALUE }.thenBy { it.seen })
+            } else list
+            return ordered.mapNotNull { r ->
+                if (r.children != null) {
+                    val kids = toTiles(r.children, used)
+                    if (kids.isEmpty()) return@mapNotNull null
+                    return@mapNotNull PinnedTile(PinnedTile.newDrawerKey(), r.size ?: TileSize.Medium, r.color, r.label, kids)
+                }
+                val key = r.component?.takeIf { it in keys } ?: apps.firstOrNull { it.packageName == r.pkg }?.key ?: return@mapNotNull null
+                if (!used.add(key)) return@mapNotNull null
+                PinnedTile(key, r.size ?: TileSize.Medium, r.color, r.label?.takeIf { l -> apps.none { it.key == key && it.label == l } })
             }
-            return Result(tiles.values.toList(), formats.joinToString(", ").ifEmpty { "unknown" })
         }
     }
 
@@ -116,19 +128,58 @@ object LauncherImport {
         }
     }
 
-    private fun walkJson(node: Any?, ctx: Ctx) {
+    private val folderArrayHints = listOf("children", "items", "apps", "tiles", "contents", "content", "folder", "drawer", "list", "entries")
+
+    private fun walkJson(node: Any?, ctx: Ctx, inArray: Boolean = false) {
         when (node) {
             is JSONObject -> {
                 val map = HashMap<String, Any?>()
                 node.keys().forEach { k -> map[k] = node.opt(k) }
-                if (!addRecord(map, ctx)) map.values.forEach { walkJson(it, ctx) }
+                if (addRecord(map, ctx)) return
+                if (inArray && addFolder(map, ctx)) return
+                map.values.forEach { walkJson(it, ctx) }
             }
-            is JSONArray -> for (i in 0 until node.length()) walkJson(node.opt(i), ctx)
+            is JSONArray -> for (i in 0 until node.length()) walkJson(node.opt(i), ctx, inArray = true)
             is String -> {
                 val t = node.trim()
-                if ((t.startsWith("{") || t.startsWith("[")) && t.length > 2) runCatching { walkJson(parseJson(t), ctx) }
+                if ((t.startsWith("{") || t.startsWith("[")) && t.length > 2) runCatching { walkJson(parseJson(t), ctx, inArray) }
             }
         }
+    }
+
+    /**
+     * A drawer looks like a tile (it sits in a list beside other tiles and has a name, size or
+     * position, or says it is a folder) that holds its own list of tiles.
+     */
+    private fun addFolder(map: Map<String, Any?>, ctx: Ctx): Boolean {
+        val lower = map.mapKeys { it.key.lowercase() }
+        val typeSaysFolder = lower.entries.any { (k, v) ->
+            (k == "type" || k == "itemtype" || k == "kind") && v is String && v.lowercase() in setOf("folder", "drawer", "group") ||
+                (k == "isfolder" || k == "isdrawer" || k == "isgroup") && (v == true || v == 1 || v == 1L || v == "true")
+        }
+        val looksLikeTile = typeSaysFolder || labelOf(lower) != null || sizeOf(lower) != null || orderOf(lower) != null
+        if (!looksLikeTile) return false
+        val arrays = lower.entries.mapNotNull { (k, v) ->
+            val arr = when (v) {
+                is JSONArray -> v
+                is String -> v.trim().takeIf { it.startsWith("[") }?.let { runCatching { JSONArray(it) }.getOrNull() }
+                else -> null
+            } ?: return@mapNotNull null
+            k to arr
+        }.sortedByDescending { (k, _) -> folderArrayHints.any { k.contains(it) } }
+        for ((_, arr) in arrays) {
+            val saved = ArrayList(ctx.records)
+            ctx.records.clear()
+            walkJson(arr, ctx)
+            val kids = ArrayList(ctx.records)
+            ctx.records.clear()
+            ctx.records.addAll(saved)
+            if (kids.isNotEmpty()) {
+                ctx.records += Record("", null, sizeOf(lower), colorOf(lower), labelOf(lower), orderOf(lower), ctx.records.size, kids)
+                return true
+            }
+        }
+        return false
     }
 
     private fun readSqlite(bytes: ByteArray, ctx: Ctx, cacheDir: File) {
@@ -142,6 +193,7 @@ object LauncherImport {
                 for (table in tables) {
                     if (table.startsWith("sqlite_") || table == "android_metadata") continue
                     runCatching {
+                        val rows = ArrayList<Map<String, Any?>>()
                         db.rawQuery("SELECT * FROM \"${table.replace("\"", "")}\"", null).use { c ->
                             while (c.moveToNext()) {
                                 val map = HashMap<String, Any?>()
@@ -153,20 +205,69 @@ object LauncherImport {
                                         else -> null
                                     }
                                 }
-                                if (!addRecord(map, ctx)) map.values.forEach { v ->
-                                    if (v is String) {
-                                        scanText(v, ctx)
-                                        walkJson(v, ctx)
-                                    }
-                                }
+                                rows += map
                             }
                         }
+                        readRows(rows, ctx)
                     }
                 }
             }
         } finally {
             file.delete()
         }
+    }
+
+    private val parentColumns = listOf(
+        "container", "parent", "parentid", "parent_id", "folderid", "folder_id", "folder",
+        "drawerid", "drawer_id", "drawer", "groupid", "group_id", "group", "containerid", "container_id",
+    )
+
+    /**
+     * Rows of one table. Launcher databases usually mark a tile inside a drawer with a column
+     * pointing at the drawer's row id, so rows are grouped by that before becoming tiles.
+     */
+    private fun readRows(rows: List<Map<String, Any?>>, ctx: Ctx) {
+        if (rows.isEmpty()) return
+        val sample = rows.first().keys.associateBy { it.lowercase() }
+        val idCol = listOf("_id", "id", "rowid", "itemid", "item_id").firstNotNullOfOrNull { sample[it] }
+        val parentCol = parentColumns.firstNotNullOfOrNull { sample[it] }
+        if (idCol == null || parentCol == null) {
+            rows.forEach { row ->
+                if (!addRecord(row, ctx)) row.values.forEach { v ->
+                    if (v is String) {
+                        scanText(v, ctx)
+                        walkJson(v, ctx)
+                    }
+                }
+            }
+            return
+        }
+        val ids = rows.mapNotNull { num(it[idCol]) }.toSet()
+        // Group each row's records under its parent id (null = straight on the start screen).
+        val byParent = LinkedHashMap<Long?, MutableList<Record>>()
+        val folderRows = HashMap<Long, Map<String, Any?>>()
+        val saved = ArrayList(ctx.records)
+        for (row in rows) {
+            val parent = num(row[parentCol])?.takeIf { it in ids && it != num(row[idCol]) }
+            ctx.records.clear()
+            if (addRecord(row, ctx)) {
+                byParent.getOrPut(parent) { mutableListOf() } += ctx.records
+            } else {
+                num(row[idCol])?.let { folderRows[it] = row }
+                byParent.getOrPut(parent) { mutableListOf() }
+            }
+        }
+        ctx.records.clear()
+        ctx.records.addAll(saved)
+        // Rows that other rows point at, and that aren't apps themselves, are drawers.
+        val folders = folderRows.filterKeys { (byParent[it]?.isNotEmpty()) == true }
+        val folderRecords = folders.map { (id, row) ->
+            val lower = row.mapKeys { it.key.lowercase() }
+            id to Record("", null, sizeOf(lower), colorOf(lower), labelOf(lower), orderOf(lower), 0, byParent[id].orEmpty())
+        }.toMap()
+        val topParents = byParent.keys.filter { it == null || it !in folderRecords }
+        val top = topParents.flatMap { byParent[it].orEmpty() } + folderRecords.values
+        top.forEachIndexed { i, r -> ctx.records += r.copy(seen = ctx.records.size + i) }
     }
 
     /** Turns one object or row into a tile if it names an installed app. */

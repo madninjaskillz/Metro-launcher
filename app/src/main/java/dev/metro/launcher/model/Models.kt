@@ -32,13 +32,24 @@ data class AppEntry(
     val tileColor: Color? = null,
 )
 
-/** A pinned tile. [color] (ARGB) and [label] override the defaults when set. */
+/**
+ * A pinned tile. [color] (ARGB) and [label] override the defaults when set.
+ * A drawer is a tile with [children]: tapping it opens the tiles inside it in place.
+ */
 data class PinnedTile(
     val key: String,
     val size: TileSize,
     val color: Long? = null,
     val label: String? = null,
-)
+    val children: List<PinnedTile>? = null,
+) {
+    val isDrawer: Boolean get() = children != null
+
+    companion object {
+        const val DRAWER_PREFIX = "drawer:"
+        fun newDrawerKey() = DRAWER_PREFIX + java.util.UUID.randomUUID().toString().take(8)
+    }
+}
 
 /** One notification as shown on the back of a live tile. */
 @Immutable
@@ -65,8 +76,11 @@ data class TileModel(
     val live: LiveTileData?,
     val color: Color? = null,
     val customLabel: String? = null,
+    /** Set for a drawer: the tiles inside it. */
+    val children: List<TileModel>? = null,
 ) {
-    val label: String get() = customLabel ?: app?.label ?: ""
+    val isDrawer: Boolean get() = children != null
+    val label: String get() = customLabel ?: app?.label ?: if (isDrawer) "drawer" else ""
 }
 
 data class LauncherSettings(
@@ -106,6 +120,8 @@ data class LauncherSettings(
     val taskbarAutoHide: Boolean = false,
     /** Folded by holding start: only the start button shows until start is held again. */
     val taskbarCollapsed: Boolean = false,
+    /** The pop-up start menu shows the app list (true) or the tiles (false). */
+    val startMenuShowsList: Boolean = false,
     val taskbarGlass: Boolean = true,
     val taskbarBlurDp: Int = 24,
     val taskbarOpacity: Float = 0.45f,

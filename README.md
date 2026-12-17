@@ -17,6 +17,10 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Live tiles.** Small, medium and wide tiles. With notification access, tiles show unread
   counts, and medium and wide tiles flip over every few seconds to show the newest message,
   email or event, cycling through up to five.
+- **Drawers.** A drawer is a tile that holds other tiles; tap it and its tiles open in a band just
+  below it, tap again to close. To make one, press and hold a tile, tap the pencil and choose
+  *new drawer* (or *into …* an existing one). A drawer's pencil renames it, recolours it, takes
+  tiles out or empties it. Unpinning a drawer puts its tiles back on start.
 - **Editing.** Press and hold a tile, then drag it to move it. The corner buttons unpin or resize it.
   Press and hold an app in the list to pin it to start or the taskbar, open it side by side, see
   app info or uninstall.
@@ -40,13 +44,13 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   window blur on; battery saver turns it off), falling back to a frosted tint. Blur, opacity, icon
   size, alignment and how many recent apps it shows are all adjustable, and it can be shown on
   small screens too. The task switcher blurs the app behind it as well.
-- **Start menu over any app.** Tap start on the taskbar to open a start menu (app list plus your
-  tiles) over whatever app is open; tap start again, tap outside or press back to close it. Press
+- **Start menu over any app.** Tap start on the taskbar to open a start menu over whatever app is
+  open, showing either your tiles or the app list (switch with *tiles* / *apps* at the top); tap start again, tap outside or press back to close it. Press
   and hold start to go to the home screen.
 - **Import from Launcher 10.** Settings → import → pick a Launcher 10 backup file, or share the
   backup to "Import into Metro" from Launcher 10 or a file manager. Launcher 10
   doesn't publish its backup format, so the importer reads zip, database, JSON and XML files
-  generically, looking for installed apps with sizes, colours, names and positions. It shows what it
+  generically, looking for installed apps with sizes, colours, names, positions and drawers. It shows what it
   found before replacing or adding to your start screen. If it finds nothing in a real backup, the
   format needs a specific reader: open an issue with the file.
 

@@ -68,6 +68,43 @@ class LauncherImportTest {
     }
 
     @Test
+    fun readsJsonDrawers() {
+        val json = """
+            {"tiles": [
+              {"packageName": "com.whatsapp", "size": "medium", "position": 0},
+              {"type": "folder", "title": "Media", "size": "wide", "position": 1, "items": [
+                {"packageName": "com.spotify.music", "size": "small"},
+                {"packageName": "com.android.chrome", "size": "small"}
+              ]}
+            ]}
+        """.trimIndent()
+        val tiles = LauncherImport.parse(json.toByteArray(), apps, tmp).tiles
+        assertEquals(2, tiles.size)
+        assertEquals(apps[0].key, tiles[0].key)
+        val drawer = tiles[1]
+        assertEquals("Media", drawer.label)
+        assertEquals(TileSize.Wide, drawer.size)
+        assertEquals(listOf(apps[2].key, apps[1].key), drawer.children!!.map { it.key })
+    }
+
+    @Test
+    fun readsSqliteDrawersByParentId() {
+        val db = File(tmp, "drawers.db")
+        SQLiteDatabase.openOrCreateDatabase(db, null).use {
+            it.execSQL("CREATE TABLE items (_id INTEGER, title TEXT, package TEXT, size TEXT, parent_id INTEGER, position INTEGER)")
+            it.execSQL("INSERT INTO items VALUES (1, 'Notes', 'org.example.notes', 'medium', -1, 0)")
+            it.execSQL("INSERT INTO items VALUES (2, 'Fun', NULL, 'medium', -1, 1)")
+            it.execSQL("INSERT INTO items VALUES (3, 'Spotify', 'com.spotify.music', 'small', 2, 0)")
+            it.execSQL("INSERT INTO items VALUES (4, 'WhatsApp', 'com.whatsapp', 'small', 2, 1)")
+        }
+        val tiles = LauncherImport.parse(db.readBytes(), apps, tmp).tiles
+        assertEquals(2, tiles.size)
+        assertEquals(apps[3].key, tiles[0].key)
+        assertEquals("Fun", tiles[1].label)
+        assertEquals(listOf(apps[2].key, apps[0].key), tiles[1].children!!.map { it.key })
+    }
+
+    @Test
     fun fallsBackToPackageNamesInText() {
         val result = LauncherImport.parse("pinned=com.android.chrome;com.whatsapp;com.unknown.app".toByteArray(), apps, tmp)
         assertEquals(listOf(apps[1].key, apps[0].key), result.tiles.map { it.key })
@@ -77,7 +114,10 @@ class LauncherImportTest {
     fun settingsAndTilesRoundTrip() {
         val s = LauncherSettings(customAccent = 0xFF112233L, tileCornerDp = 8, hiddenApps = setOf("a/.B"), collapsedGroups = setOf('a', '#'))
         assertEquals(s, LauncherStore.decodeSettings(LauncherStore.encodeSettings(s).toString()))
-        val tiles = listOf(PinnedTile("a/.B", TileSize.Wide, 0xFFFF0000L, "Hi"), PinnedTile("c/.D", TileSize.Small))
+        val tiles = listOf(
+            PinnedTile("a/.B", TileSize.Wide, 0xFFFF0000L, "Hi"),
+            PinnedTile("drawer:x", TileSize.Medium, label = "Box", children = listOf(PinnedTile("c/.D", TileSize.Small))),
+        )
         assertEquals(tiles, LauncherStore.decodeTiles(LauncherStore.encodeTiles(tiles)))
     }
 }

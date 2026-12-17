@@ -118,6 +118,10 @@ class MainActivity : ComponentActivity() {
         onPickImportFile = pickImportFile,
         onApplyImport = vm::applyImport,
         onDismissImport = vm::dismissImport,
+        onOpenChild = vm::openChild,
+        onAddToDrawer = vm::addToDrawer,
+        onRemoveFromDrawer = vm::removeFromDrawer,
+        onUngroup = vm::ungroup,
         onCloseSettings = vm::closeSettings,
         onChangeSettings = vm::changeSettings,
         onOpenPermission = { target ->

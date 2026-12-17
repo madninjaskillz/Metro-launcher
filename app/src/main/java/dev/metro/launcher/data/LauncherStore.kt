@@ -59,32 +59,35 @@ object LauncherStore {
         prefs.edit { putString("settings", encodeSettings(s).toString()) }
     }
 
-    internal fun encodeTiles(tiles: List<PinnedTile>): String = JSONArray().apply {
+    internal fun encodeTiles(tiles: List<PinnedTile>): String = tilesToJson(tiles).toString()
+
+    private fun tilesToJson(tiles: List<PinnedTile>): JSONArray = JSONArray().apply {
         tiles.forEach { t ->
             put(JSONObject().apply {
                 put("key", t.key)
                 put("size", t.size.name)
                 t.color?.let { put("color", it) }
                 t.label?.let { put("label", it) }
+                t.children?.let { put("children", tilesToJson(it)) }
             })
         }
-    }.toString()
+    }
+
+    private fun tilesFromJson(arr: JSONArray): List<PinnedTile> = (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val size = runCatching { TileSize.valueOf(o.getString("size")) }.getOrNull() ?: return@mapNotNull null
+        PinnedTile(
+            key = o.optString("key").ifBlank { return@mapNotNull null },
+            size = size,
+            color = if (o.has("color")) o.getLong("color") else null,
+            label = if (o.has("label")) o.getString("label") else null,
+            children = o.optJSONArray("children")?.let { tilesFromJson(it) },
+        )
+    }
 
     /** Reads the JSON format, and the plain "key|Size" lines the first version wrote. */
     internal fun decodeTiles(raw: String): List<PinnedTile> {
-        if (raw.trimStart().startsWith("[")) {
-            val arr = JSONArray(raw)
-            return (0 until arr.length()).mapNotNull { i ->
-                val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val size = runCatching { TileSize.valueOf(o.getString("size")) }.getOrNull() ?: return@mapNotNull null
-                PinnedTile(
-                    key = o.optString("key").ifBlank { return@mapNotNull null },
-                    size = size,
-                    color = if (o.has("color")) o.getLong("color") else null,
-                    label = if (o.has("label")) o.getString("label") else null,
-                )
-            }
-        }
+        if (raw.trimStart().startsWith("[")) return tilesFromJson(JSONArray(raw))
         return raw.split('\n').mapNotNull { line ->
             val i = line.lastIndexOf('|')
             if (i <= 0) return@mapNotNull null
@@ -118,6 +121,7 @@ object LauncherStore {
         put("taskbarOnPhone", s.taskbarOnPhone)
         put("taskbarAutoHide", s.taskbarAutoHide)
         put("taskbarCollapsed", s.taskbarCollapsed)
+        put("startMenuShowsList", s.startMenuShowsList)
         put("taskbarGlass", s.taskbarGlass)
         put("taskbarBlurDp", s.taskbarBlurDp)
         put("taskbarOpacity", s.taskbarOpacity.toDouble())
@@ -157,6 +161,7 @@ object LauncherStore {
             taskbarOnPhone = o.optBoolean("taskbarOnPhone", d.taskbarOnPhone),
             taskbarAutoHide = o.optBoolean("taskbarAutoHide", d.taskbarAutoHide),
             taskbarCollapsed = o.optBoolean("taskbarCollapsed", d.taskbarCollapsed),
+            startMenuShowsList = o.optBoolean("startMenuShowsList", d.startMenuShowsList),
             taskbarGlass = o.optBoolean("taskbarGlass", d.taskbarGlass),
             taskbarBlurDp = o.optInt("taskbarBlurDp", d.taskbarBlurDp),
             taskbarOpacity = f("taskbarOpacity", d.taskbarOpacity),

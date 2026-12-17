@@ -269,9 +269,15 @@ class ScreenshotTest {
                         Text("Some other app", style = MetroType.pivot, color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(32.dp))
                         Box(
                             Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 60.dp)
-                                .size(width = 760.dp, height = 576.dp),
+                                .size(width = 520.dp, height = 576.dp),
                         ) {
                             StartMenu(tiles, allApps, {}, {}, {}, {}, glass = true, opacity = 0.9f)
+                        }
+                        Box(
+                            Modifier.align(Alignment.BottomStart).padding(start = 560.dp, bottom = 60.dp)
+                                .size(width = 400.dp, height = 576.dp),
+                        ) {
+                            StartMenu(tiles, allApps, {}, {}, {}, {}, glass = true, opacity = 0.9f, showList = true)
                         }
                         Taskbar(
                             style = TaskbarStyle(glass = true, opacity = 0.9f),
@@ -286,6 +292,24 @@ class ScreenshotTest {
             }
         }
         shot("18_start_menu_over_app")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun drawerOpen() {
+        val drawer = TileModel(
+            "drawer:games", null, TileSize.Medium, LiveTileData(4, emptyList()), Color(0xFF6A00FF), "Social",
+            children = listOf(
+                TileModel(social.key, social, TileSize.Medium, LiveTileData(4, emptyList())),
+                TileModel(news.key, news, TileSize.Small, null),
+                TileModel(health.key, health, TileSize.Small, null),
+                TileModel(wallet.key, wallet, TileSize.Small, null),
+                TileModel(alarms.key, alarms, TileSize.Small, null),
+            ),
+        )
+        val withDrawer = listOf(tiles[0], tiles[1], drawer) + tiles.drop(3)
+        compose.setContent { Launcher(ui = baseUi.copy(tiles = withDrawer, openDrawerKey = drawer.key)) }
+        shot("19_drawer_open")
     }
 
     @Test

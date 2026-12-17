@@ -131,8 +131,51 @@ fun AppGlyph(app: AppEntry?, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/** A drawer's face: small icons of the tiles inside it, in a grid. */
+@Composable
+private fun DrawerFront(tile: TileModel) {
+    val count = tile.live?.count ?: 0
+    val children = tile.children.orEmpty()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cols = when (tile.size) { TileSize.Small -> 2; TileSize.Medium -> 3; TileSize.Wide -> 6 }
+        val rows = if (tile.size == TileSize.Small) 2 else 2
+        val labelSpace = if (tile.size == TileSize.Small || !LocalLook.current.showTileLabels) 0.dp else 24.dp
+        val cell = minOf((maxWidth - 12.dp) / cols, (maxHeight - labelSpace - 12.dp) / rows)
+        Column(Modifier.padding(6.dp)) {
+            children.take(cols * rows).chunked(cols).forEach { row ->
+                Row {
+                    row.forEach { child ->
+                        Box(Modifier.size(cell), contentAlignment = Alignment.Center) {
+                            AppGlyph(child.app, cell * 0.62f)
+                        }
+                    }
+                }
+            }
+        }
+        if (tile.size != TileSize.Small && LocalLook.current.showTileLabels) {
+            Text(
+                text = tile.label,
+                style = MetroType.tileLabel,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 36.dp, bottom = 6.dp),
+            )
+        }
+        if (count > 0) {
+            Text(
+                countText(count),
+                style = MetroType.tileLabel,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun TileFront(tile: TileModel) {
+    if (tile.isDrawer) return DrawerFront(tile)
     val count = tile.live?.count ?: 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shortSide = if (maxWidth < maxHeight) maxWidth else maxHeight

@@ -153,7 +153,7 @@ fun AppList(
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     } else {
-                        Text("apps", style = MetroType.header, color = palette.foreground, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.weight(1f))
                     }
                     IconButton(onClick = {
                         searching = !searching

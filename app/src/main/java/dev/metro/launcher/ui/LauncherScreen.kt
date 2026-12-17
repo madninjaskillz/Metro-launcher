@@ -70,6 +70,7 @@ data class LauncherUi(
     val customisingKey: String? = null,
     val importPreview: ImportPreview? = null,
     val hiddenApps: List<AppEntry> = emptyList(),
+    val openDrawerKey: String? = null,
 )
 
 /** What an import found, shown for confirmation before the start screen changes. */
@@ -96,6 +97,10 @@ data class LauncherCallbacks(
     val onPickImportFile: () -> Unit = {},
     val onApplyImport: (replace: Boolean) -> Unit = {},
     val onDismissImport: () -> Unit = {},
+    val onOpenChild: (TileModel) -> Unit = {},
+    val onAddToDrawer: (tileKey: String, drawerKey: String?) -> Unit = { _, _ -> },
+    val onRemoveFromDrawer: (drawerKey: String, childKey: String) -> Unit = { _, _ -> },
+    val onUngroup: (String) -> Unit = {},
 )
 
 /** UI state that has to survive rotation and folding, hoisted above the layout switch. */
@@ -202,6 +207,10 @@ fun LauncherScreen(
                 onLabel = { callbacks.onTileLabel(customising.key, it) },
                 onSize = { callbacks.onTileSize(customising.key, it) },
                 onDone = { callbacks.onCustomiseTile(null) },
+                drawers = ui.tiles.filter { it.isDrawer },
+                onAddToDrawer = { callbacks.onAddToDrawer(customising.key, it) },
+                onRemoveFromDrawer = { callbacks.onRemoveFromDrawer(customising.key, it) },
+                onUngroup = { callbacks.onUngroup(customising.key) },
             )
         }
 
@@ -361,6 +370,8 @@ fun StartScreen(
             onResize = callbacks.onResizeTile,
             onUnpin = callbacks.onUnpinTile,
             onCustomise = { callbacks.onCustomiseTile(it) },
+            openDrawerKey = ui.openDrawerKey,
+            onOpenChild = callbacks.onOpenChild,
         )
         if (onShowApps != null) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {

@@ -81,9 +81,35 @@ fun TileGrid(
     modifier: Modifier = Modifier,
     onCustomise: (String) -> Unit = {},
     gap: androidx.compose.ui.unit.Dp = LocalLook.current.tileGap,
+    /** The drawer that is open, if any: its tiles show in a band just below the drawer's rows. */
+    openDrawerKey: String? = null,
+    onOpenChild: (TileModel) -> Unit = {},
 ) {
     val palette = LocalMetro.current
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
+    val openDrawerIndex = if (editingKey == null) tiles.indexOfFirst { it.key == openDrawerKey && it.isDrawer } else -1
+    val openDrawer = tiles.getOrNull(openDrawerIndex)
+    val drawerPacked = remember(openDrawer?.children?.map { it.size }, columns) {
+        openDrawer?.children?.let { kids -> packTiles(kids.map { it.size }, columns) }
+    }
+    // The band opens below the drawer's row group: the lowest edge of any tile sharing its rows.
+    val boundaryRow = remember(packed, openDrawerIndex) {
+        val p = packed.placements.getOrNull(openDrawerIndex) ?: return@remember null
+        var top = p.y
+        var bottom = p.y + p.h
+        var changed = true
+        while (changed) {
+            changed = false
+            packed.placements.forEach { q ->
+                if (q.y < bottom && q.y + q.h > top && (q.y + q.h > bottom || q.y < top)) {
+                    bottom = maxOf(bottom, q.y + q.h)
+                    top = minOf(top, q.y)
+                    changed = true
+                }
+            }
+        }
+        bottom
+    }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
@@ -91,7 +117,17 @@ fun TileGrid(
         val unitPx = with(density) { unit.toPx() }
         val gapPx = with(density) { gap.toPx() }
         val stepPx = unitPx + gapPx
-        val height = if (packed.rows == 0) 0.dp else unit * packed.rows + gap * (packed.rows - 1)
+        val drawerPad = 10.dp
+        val drawerHeight = drawerPacked?.let { dp ->
+            val rows = dp.rows.coerceAtLeast(1)
+            val innerUnit = (maxWidth - drawerPad * 2 - gap * (columns - 1)) / columns
+            innerUnit * rows + gap * (rows - 1) + drawerPad * 2
+        } ?: 0.dp
+        val shiftPx = if (boundaryRow != null) with(density) { (drawerHeight + gap).toPx() } else 0f
+        val height = (if (packed.rows == 0) 0.dp else unit * packed.rows + gap * (packed.rows - 1)) +
+            if (boundaryRow != null) drawerHeight + gap else 0.dp
+        val currentShift by rememberUpdatedState(shiftPx)
+        val currentBoundary by rememberUpdatedState(boundaryRow)
 
         var pressedKey by remember { mutableStateOf<String?>(null) }
         var draggingKey by remember { mutableStateOf<String?>(null) }
@@ -105,7 +141,8 @@ fun TileGrid(
         val currentGap by rememberUpdatedState(gapPx)
 
         fun rectOf(p: Placement, step: Float, gapPx: Float): Pair<Offset, Offset> {
-            val tl = Offset(p.x * step, p.y * step)
+            val b = currentBoundary
+            val tl = Offset(p.x * step, p.y * step + if (b != null && p.y >= b) currentShift else 0f)
             return tl to Offset(tl.x + p.w * step - gapPx, tl.y + p.h * step - gapPx)
         }
 
@@ -165,12 +202,36 @@ fun TileGrid(
                     }
                 },
         ) {
+            if (openDrawer != null && boundaryRow != null) {
+                Box(
+                    Modifier
+                        .offset { IntOffset(0, (boundaryRow * stepPx).roundToInt()) }
+                        .fillMaxWidth()
+                        .height(drawerHeight)
+                        .background(palette.tileColor(openDrawer.color ?: palette.accent).copy(alpha = 0.25f))
+                        .padding(drawerPad),
+                ) {
+                    TileGrid(
+                        tiles = openDrawer.children.orEmpty(),
+                        columns = columns,
+                        editingKey = null,
+                        onOpen = onOpenChild,
+                        onStartEdit = {},
+                        onExitEdit = {},
+                        onMove = { _, _ -> },
+                        onResize = {},
+                        onUnpin = {},
+                        gap = gap,
+                    )
+                }
+            }
             tiles.forEachIndexed { index, tile ->
                 val p = packed.placements.getOrNull(index)
                 if (p != null) key(tile.key) {
                     val isEditing = editingKey == tile.key
                     val isDragging = draggingKey == tile.key
-                    val base = IntOffset((p.x * stepPx).roundToInt(), (p.y * stepPx).roundToInt())
+                    val shifted = boundaryRow != null && p.y >= boundaryRow
+                    val base = IntOffset((p.x * stepPx).roundToInt(), (p.y * stepPx + if (shifted) shiftPx else 0f).roundToInt())
                     val animated by animateIntOffsetAsState(
                         base,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),

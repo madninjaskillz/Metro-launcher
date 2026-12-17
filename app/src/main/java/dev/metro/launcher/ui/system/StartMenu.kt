@@ -1,6 +1,10 @@
 package dev.metro.launcher.ui.system
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import dev.metro.launcher.ui.theme.MetroType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,8 +37,8 @@ import dev.metro.launcher.ui.tiles.TileGrid
 import dev.metro.launcher.ui.tiles.evenColumns
 
 /**
- * The start menu that opens over whatever app is in front when you tap start on the taskbar:
- * the app list on the left and your tiles on the right, like a desktop start menu.
+ * The start menu that opens over whatever app is in front when you tap start on the taskbar.
+ * It shows either your tiles or the app list; the words at the top switch between them.
  */
 @Composable
 fun StartMenu(
@@ -50,9 +54,13 @@ fun StartMenu(
     collapsedGroups: Set<Char> = emptySet(),
     onToggleGroup: (Char) -> Unit = {},
     onSetAllCollapsed: (Set<Char>) -> Unit = {},
+    /** True shows the app list, false the tiles. */
+    showList: Boolean = false,
+    onShowList: (Boolean) -> Unit = {},
 ) {
     val palette = LocalMetro.current
     var query by remember { mutableStateOf("") }
+    var openDrawer by remember { mutableStateOf<String?>(null) }
     val base = palette.chrome
     val background = if (glass) {
         Brush.verticalGradient(
@@ -62,11 +70,21 @@ fun StartMenu(
         Brush.verticalGradient(listOf(base.copy(alpha = 0.97f), base.copy(alpha = 0.97f)))
     }
     BoxWithConstraints(modifier.fillMaxSize().background(background)) {
-        val listWidth = if (maxWidth > 560.dp) 280.dp else maxWidth * 0.45f
-        val gridWidth = maxWidth - listWidth - 32.dp
+        val gridWidth = maxWidth - 32.dp
         Column(Modifier.fillMaxSize()) {
             if (glass) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.2f)))
-            Row(Modifier.fillMaxSize()) {
+            // Pivot-style switch between the tiles and the app list.
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp), verticalAlignment = Alignment.Bottom) {
+                listOf("tiles", "apps").forEachIndexed { i, name ->
+                    Text(
+                        name,
+                        style = MetroType.header,
+                        color = if (showList == (i == 1)) palette.foreground else palette.subtle,
+                        modifier = Modifier.clickable { onShowList(i == 1) }.padding(end = 20.dp),
+                    )
+                }
+            }
+            if (showList) {
                 AppList(
                     apps = apps,
                     listState = rememberLazyListState(),
@@ -80,20 +98,22 @@ fun StartMenu(
                         onSetAllCollapsed = onSetAllCollapsed,
                     ),
                     collapsedGroups = collapsedGroups,
-                    modifier = Modifier.width(listWidth).fillMaxHeight(),
+                    modifier = Modifier.fillMaxSize(),
                 )
+            } else {
                 Column(
                     Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 8.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
                 ) {
                     TileGrid(
                         tiles = tiles,
                         columns = evenColumns(gridWidth.value, 64f, min = 4, max = 8),
                         editingKey = null,
-                        onOpen = onOpenTile,
+                        onOpen = { t -> if (t.isDrawer) openDrawer = if (openDrawer == t.key) null else t.key else onOpenTile(t) },
+                        openDrawerKey = openDrawer,
+                        onOpenChild = onOpenTile,
                         onStartEdit = {},
                         onExitEdit = {},
                         onMove = { _, _ -> },

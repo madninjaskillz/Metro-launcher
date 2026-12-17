@@ -48,9 +48,13 @@ fun TileCustomiseSheet(
     onSize: (TileSize) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    drawers: List<TileModel> = emptyList(),
+    onAddToDrawer: (drawerKey: String?) -> Unit = {},
+    onRemoveFromDrawer: (childKey: String) -> Unit = {},
+    onUngroup: () -> Unit = {},
 ) {
     val palette = LocalMetro.current
-    var label by remember(tile.key) { mutableStateOf(tile.customLabel ?: tile.app?.label.orEmpty()) }
+    var label by remember(tile.key) { mutableStateOf(tile.customLabel ?: if (tile.isDrawer) "" else tile.app?.label.orEmpty()) }
     Box(
         modifier
             .fillMaxSize()
@@ -67,7 +71,7 @@ fun TileCustomiseSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
-            Text("customise tile", style = MetroType.header, color = palette.foreground)
+            Text(if (tile.isDrawer) "customise drawer" else "customise tile", style = MetroType.header, color = palette.foreground)
             Spacer(Modifier.height(12.dp))
             Text("name", style = MetroType.body, color = palette.subtle)
             BasicTextField(
@@ -107,11 +111,26 @@ fun TileCustomiseSheet(
                     )
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            if (tile.isDrawer) {
+                Text("in this drawer (tap to take out)", style = MetroType.body, color = palette.subtle)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tile.children.orEmpty().forEach { child -> Chip("${child.label}  ✕", selected = false) { onRemoveFromDrawer(child.key) } }
+                }
+                Spacer(Modifier.height(8.dp))
+                Chip("empty the drawer", selected = false, onClick = onUngroup)
+            } else {
+                Text("drawer", style = MetroType.body, color = palette.subtle)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("new drawer", selected = false) { onAddToDrawer(null) }
+                    drawers.forEach { d -> Chip("into ${d.label}", selected = false) { onAddToDrawer(d.key) } }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Chip("done", selected = false) {
                     val trimmed = label.trim()
-                    onLabel(if (trimmed.isEmpty() || trimmed == tile.app?.label) null else trimmed)
+                    onLabel(if (trimmed.isEmpty() || (!tile.isDrawer && trimmed == tile.app?.label)) null else trimmed)
                     onDone()
                 }
             }
