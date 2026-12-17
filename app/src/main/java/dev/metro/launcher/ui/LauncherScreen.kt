@@ -8,10 +8,18 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.drawscope.translate
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.draw.drawBehind
@@ -375,10 +383,20 @@ private fun SlideOverAppList(
         if ((progress.value > 0.5f) != ui.appsSlideOpen) progress.animateTo(if (ui.appsSlideOpen) 1f else 0f, tween(220))
     }
     BackHandler(enabled = ui.appsSlideOpen) { settle(false) }
-    // Acrylic: the panel shows a blurred, tinted copy of the tiles behind it.
+    // Acrylic: the panel shows a blurred, tinted copy of the tiles behind it. The copy is a
+    // snapshot taken as the panel opens and blurred on the CPU. A live GPU blur smeared the
+    // wallpaper on some phones, because the window is see-through when the wallpaper shows.
     val tilesLayer = rememberGraphicsLayer()
-    val blurLayer = rememberGraphicsLayer()
-    val tint = palette.background.copy(alpha = if (Build.VERSION.SDK_INT >= 31) 0.6f else 0.92f)
+    var acrylic by remember { mutableStateOf<ImageBitmap?>(null) }
+    val showing by remember { derivedStateOf { progress.value > 0f } }
+    // Ask the tiles for a fresh snapshot each time the panel starts to show; the next draw of
+    // the tiles takes it.
+    var wantShot by remember { mutableStateOf(false) }
+    LaunchedEffect(showing) {
+        wantShot = showing
+        if (!showing) acrylic = null
+    }
+    val tint = palette.background.copy(alpha = 0.6f)
 
     Box(
         Modifier
@@ -406,6 +424,13 @@ private fun SlideOverAppList(
                 .drawWithContent {
                     tilesLayer.record { this@drawWithContent.drawContent() }
                     drawLayer(tilesLayer)
+                    if (wantShot && size.width > 0f && size.height > 0f) {
+                        scope.launch {
+                            wantShot = false
+                            val shot = runCatching { tilesLayer.toImageBitmap() }.getOrNull() ?: return@launch
+                            acrylic = withContext(Dispatchers.Default) { runCatching { blurForAcrylic(shot) }.getOrNull() }
+                        }
+                    }
                 },
         ) {
         StartScreen(
@@ -441,12 +466,18 @@ private fun SlideOverAppList(
                         // Hide the sharp tiles underneath, then lay the blurred copy and a tint on top.
                         drawRect(palette.background)
                         val full = tilesLayer.size
-                        if (full.width > 0 && full.height > 0) {
-                            blurLayer.renderEffect = BlurEffect(60.dp.toPx(), 60.dp.toPx(), TileMode.Clamp)
-                            blurLayer.record(full) { drawLayer(tilesLayer) }
+                        val image = acrylic
+                        if (image != null && full.width > 0 && full.height > 0) {
                             // Where this panel sits over the tiles, in their coordinates.
                             val left = full.width - panelPx + panelPx * (1f - progress.value)
-                            clipRect { translate(left = -left) { drawLayer(blurLayer) } }
+                            clipRect {
+                                drawImage(
+                                    image,
+                                    dstOffset = IntOffset(-left.roundToInt(), 0),
+                                    dstSize = full,
+                                    filterQuality = FilterQuality.Low,
+                                )
+                            }
                         }
                         drawRect(tint)
                     },
@@ -620,4 +651,40 @@ private fun ImportDialog(
             }
         }
     }
+}
+
+/**
+ * Shrinks a snapshot to a sliver of its size and box-blurs it; drawn back at full size with
+ * smoothing, that gives the soft, frosted look of acrylic without a GPU blur.
+ */
+private fun blurForAcrylic(shot: ImageBitmap): ImageBitmap {
+    val src = shot.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    val w = (src.width / 16).coerceAtLeast(1)
+    val h = (src.height / 16).coerceAtLeast(1)
+    val small = Bitmap.createScaledBitmap(src, w, h, true).copy(Bitmap.Config.ARGB_8888, true)
+    val px = IntArray(w * h)
+    small.getPixels(px, 0, w, 0, 0, w, h)
+    repeat(3) { boxBlur(px, w, h, 2) }
+    small.setPixels(px, 0, w, 0, 0, w, h)
+    return small.asImageBitmap()
+}
+
+/** One horizontal and one vertical box-blur pass of [r] pixels over ARGB [px]. */
+private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
+    val out = IntArray(px.size)
+    fun pass(len: Int, lines: Int, at: (line: Int, i: Int) -> Int) {
+        for (line in 0 until lines) {
+            for (i in 0 until len) {
+                var a = 0; var rr = 0; var g = 0; var b = 0; var n = 0
+                for (k in -r..r) {
+                    val c = px[at(line, (i + k).coerceIn(0, len - 1))]
+                    a += c ushr 24; rr += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++
+                }
+                out[at(line, i)] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+            }
+        }
+        out.copyInto(px)
+    }
+    pass(w, h) { y, x -> y * w + x }
+    pass(h, w) { x, y -> y * w + x }
 }

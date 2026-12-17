@@ -336,6 +336,14 @@ class ScreenshotTest {
     @Config(qualifiers = "w851dp-h720dp-xhdpi")
     fun slideInAppList() {
         compose.setContent { Launcher(ui = baseUi.copy(appsSlideOpen = true, settings = baseUi.settings.copy(appsPaneCollapsed = true))) }
+        // Let the acrylic snapshot be taken and blurred off the main thread.
+        // Robolectric only draws when asked, so draw a frame each step to fill the tiles layer.
+        repeat(10) {
+            compose.onRoot().captureRoboImage("build/acrylic-warmup.png")
+            compose.mainClock.advanceTimeBy(100)
+            Thread.sleep(50)
+            compose.waitForIdle()
+        }
         shot("20_unfolded_list_slid_in")
     }
 
