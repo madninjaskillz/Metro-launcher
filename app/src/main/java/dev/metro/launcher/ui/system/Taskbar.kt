@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,9 +72,10 @@ fun Taskbar(
         ) {
             BarButton(onClick = onStart, onLongClick = onStartLongPress, description = "Start") { StartGlyph(palette.foreground) }
             Spacer(Modifier.width(6.dp))
+            // Icons drag-scroll sideways when there are more than fit.
+            Box(Modifier.weight(1f), contentAlignment = if (style.centered) Alignment.Center else Alignment.CenterStart) {
             Row(
-                Modifier.weight(1f),
-                horizontalArrangement = if (style.centered) Arrangement.Center else Arrangement.Start,
+                Modifier.horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 pinned.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide) }
@@ -84,13 +87,14 @@ fun Taskbar(
                 }
                 extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide) }
             }
+            }
             Spacer(Modifier.width(6.dp))
             BarButton(onClick = onTaskView, description = "Task switcher") { TaskViewGlyph(palette.foreground) }
         }
     }
 }
 
-/** The auto-hidden taskbar: just a small start button in the bottom corner. Tap to bring the bar out. */
+/** The folded taskbar: just a small start button in the bottom corner. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TaskbarHandle(glass: Boolean, opacity: Float, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -101,7 +105,7 @@ fun TaskbarHandle(glass: Boolean, opacity: Float, onClick: () -> Unit, onLongCli
             .size(40.dp)
             .background(palette.chrome.copy(alpha = if (glass) opacity else 0.9f))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { contentDescription = "Show taskbar" },
+            .semantics { contentDescription = "Start" },
         contentAlignment = Alignment.Center,
     ) { StartGlyph(palette.foreground, size = 18.dp) }
 }
@@ -142,9 +146,7 @@ private fun TaskbarApp(
             .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(iconSize.dp).background(palette.tileColor(app.tileColor ?: palette.accent)), contentAlignment = Alignment.Center) {
-            AppGlyph(app, (iconSize * 0.66f).dp)
-        }
+        AppGlyph(app, (iconSize * 0.8f).dp)
         if (active) {
             Box(
                 Modifier.align(Alignment.BottomCenter).width(18.dp).height(3.dp)

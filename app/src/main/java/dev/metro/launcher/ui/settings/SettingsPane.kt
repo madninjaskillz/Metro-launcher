@@ -162,6 +162,11 @@ fun SettingsPane(
                         "bar out, and it folds away again when you open an app, tap elsewhere or leave it for 5 seconds.",
                     style = MetroType.caption, color = palette.subtle,
                 )
+                Text(
+                    "Hold the start button to shrink the bar to just the start button; hold it again to bring the bar back. " +
+                        "The bar fades to 20% while you use the app underneath, and comes back when you touch it.",
+                    style = MetroType.caption, color = palette.subtle,
+                )
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }
                 Toggle("glass effect", settings.taskbarGlass) { v -> onChange { it.copy(taskbarGlass = v) } }
                 if (settings.taskbarGlass) {

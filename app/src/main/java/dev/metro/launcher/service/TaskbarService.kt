@@ -20,7 +20,12 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -155,7 +160,10 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             !homeInFront && !switcherInFront && !keyboardOpen
         val d = dialog ?: return
         applyBlur()
-        if (show && !d.isShowing) d.show() else if (!show && d.isShowing) {
+        if (show && !d.isShowing) {
+            setFaded(false)
+            d.show()
+        } else if (!show && d.isShowing) {
             d.hide()
             closeStartMenu()
         }
@@ -166,7 +174,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val window = dialog?.window ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val s = LauncherStore.settings.value
-        val px = if (s.taskbarGlass && blurAvailable.value) (s.taskbarBlurDp * resources.displayMetrics.density).toInt() else 0
+        // No blur while faded, or the blurred patch would still hide what's underneath.
+        val px = if (s.taskbarGlass && blurAvailable.value && !faded.value) (s.taskbarBlurDp * resources.displayMetrics.density).toInt() else 0
         window.setBackgroundBlurRadius(px)
     }
 
@@ -189,13 +198,24 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 val recentApps = remember(apps, recent) { recent.mapNotNull { p -> apps.firstOrNull { it.packageName == p } } }
                 val glassBlurred = settings.taskbarGlass && blurOn && settings.taskbarBlurDp > 0
                 val isExpanded by expanded.collectAsStateWithLifecycle()
+                val isFaded by faded.collectAsStateWithLifecycle()
+                val alpha by animateFloatAsState(if (isFaded) 0.2f else 1f, tween(250), label = "taskbarFade")
                 MetroTheme(settings) {
-                    if (settings.taskbarAutoHide && !isExpanded) {
+                  Box(Modifier.graphicsLayer { this.alpha = alpha }) {
+                    if (settings.taskbarCollapsed || (settings.taskbarAutoHide && !isExpanded)) {
                         TaskbarHandle(
                             glass = settings.taskbarGlass,
                             opacity = if (glassBlurred) settings.taskbarOpacity else maxOf(settings.taskbarOpacity, 0.75f),
-                            onClick = { expandBar() },
-                            onLongClick = { toggleStartMenu() },
+                            // Folded by hand: tap is the start button. Auto-hidden: tap brings the bar out.
+                            onClick = { if (settings.taskbarCollapsed) toggleStartMenu() else expandBar() },
+                            onLongClick = {
+                                if (settings.taskbarCollapsed) {
+                                    LauncherStore.updateSettings { it.copy(taskbarCollapsed = false) }
+                                    expandBar()
+                                } else {
+                                    toggleStartMenu()
+                                }
+                            },
                         )
                     } else Taskbar(
                         pinned = pinnedApps,
@@ -205,7 +225,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                             scheduleCollapse()
                             toggleStartMenu()
                         },
-                        onStartLongPress = { performGlobalAction(GLOBAL_ACTION_HOME) },
+                        // Hold start to fold the bar down to just the start button; hold it again to undo.
+                        onStartLongPress = { LauncherStore.updateSettings { it.copy(taskbarCollapsed = true) } },
                         onApp = {
                             collapseBar()
                             AppLauncher.launchKey(this@TaskbarService, it.key)
@@ -231,12 +252,21 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                             recentCount = settings.taskbarRecentCount,
                         ),
                     )
+                  }
                 }
             }
         }
         // A dialog window (typed as an accessibility overlay) is used rather than a bare view,
         // because only a Window can ask the system to blur what is behind it.
-        val d = OutsideTouchDialog(themed) { collapseBar() }
+        val d = OutsideTouchDialog(
+            themed,
+            onInside = { setFaded(false) },
+            onOutside = {
+                // Using the app underneath: fade the bar right down so it barely covers anything.
+                setFaded(true)
+                collapseBar()
+            },
+        )
         d.setContentView(view)
         d.setCancelable(false)
         d.window?.apply {
@@ -273,6 +303,14 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 
     private fun autoHide() = LauncherStore.settings.value.taskbarAutoHide
 
+    private val faded = MutableStateFlow(false)
+
+    private fun setFaded(value: Boolean) {
+        if (faded.value == value) return
+        faded.value = value
+        applyBlur()
+    }
+
     private fun expandBar() {
         expanded.value = true
         applyWindowShape()
@@ -301,7 +339,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
      */
     private fun applyWindowShape() {
         val window = dialog?.window ?: return
-        val folded = autoHide() && !expanded.value
+        val folded = LauncherStore.settings.value.taskbarCollapsed || (autoHide() && !expanded.value)
         window.setLayout(
             if (folded) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -424,7 +462,16 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 }
 
 /** A dialog that reports taps outside its window, so the expanded taskbar can fold away. */
-private class OutsideTouchDialog(context: android.content.Context, private val onOutside: () -> Unit) : ComponentDialog(context) {
+private class OutsideTouchDialog(
+    context: android.content.Context,
+    private val onInside: () -> Unit,
+    private val onOutside: () -> Unit,
+) : ComponentDialog(context) {
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) onInside()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.action == android.view.MotionEvent.ACTION_OUTSIDE) {
             onOutside()
