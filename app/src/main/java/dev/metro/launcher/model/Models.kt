@@ -133,6 +133,11 @@ data class LauncherSettings(
     /** Use apps' own colourful icons instead of white glyphs. */
     val coloredIcons: Boolean = false,
     val startMarginDp: Int = 12,
+    /** On a foldable's cover screen, shrink the inner screen's tile layout instead of reflowing it. */
+    val coverMirrorsInner: Boolean = true,
+    /** Last tile grid seen on the big screen: its column count and width, used by [coverMirrorsInner]. */
+    val innerGridColumns: Int = 0,
+    val innerGridWidthDp: Int = 0,
     // Live tiles
     val liveTiles: Boolean = true,
     /** 0 slow, 1 normal, 2 fast. */

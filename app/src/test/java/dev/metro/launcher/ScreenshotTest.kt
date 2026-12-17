@@ -341,6 +341,16 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun coverMirrorsInner() {
+        // The unfolded screen's 10-column grid, drawn smaller on the cover screen.
+        compose.setContent {
+            Launcher(ui = baseUi.copy(settings = baseUi.settings.copy(innerGridColumns = 10, innerGridWidthDp = 803)))
+        }
+        shot("21_cover_keeps_unfolded_layout")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun customisedLook() {
         val custom = baseUi.copy(
             tiles = tiles.mapIndexed { i, t -> if (i == 1) t.copy(color = Color(0xFFE51400), customLabel = "Calls") else t },

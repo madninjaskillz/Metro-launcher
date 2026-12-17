@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -53,6 +54,7 @@ fun SettingsPane(
     hiddenApps: List<AppEntry> = emptyList(),
     onUnhide: (String) -> Unit = {},
     onImport: () -> Unit = {},
+    onWallpaper: (WallpaperSource) -> Unit = {},
 ) {
     val palette = LocalMetro.current
     Box(modifier.fillMaxSize().background(palette.background).systemBarsPadding()) {
@@ -93,6 +95,17 @@ fun SettingsPane(
 
             Section("background")
             Choice("theme", listOf("dark", "light"), if (settings.lightTheme) 1 else 0) { i -> onChange { it.copy(lightTheme = i == 1) } }
+            Text(
+                "Pick a background for behind your tiles. Live wallpapers move behind the tiles and react to taps.",
+                style = MetroType.body, color = palette.subtle,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("photo", selected = false, onClick = { onWallpaper(WallpaperSource.Photo) })
+                Chip("live wallpaper", selected = false, onClick = { onWallpaper(WallpaperSource.Live) })
+                Chip("other wallpapers", selected = false, onClick = { onWallpaper(WallpaperSource.System) })
+            }
+            Spacer(Modifier.height(8.dp))
             Toggle("show wallpaper behind tiles", settings.showWallpaper) { v -> onChange { it.copy(showWallpaper = v) } }
             if (settings.showWallpaper) {
                 SliderRow("dim wallpaper", "${(settings.wallpaperDim * 100).roundToInt()}%", settings.wallpaperDim, 0f..0.8f) { v ->
@@ -103,6 +116,9 @@ fun SettingsPane(
             Section("tiles")
             Choice("columns on a phone", listOf("4", "6", "8"), listOf(4, 6, 8).indexOf(settings.phoneColumns).coerceAtLeast(0)) { i ->
                 onChange { it.copy(phoneColumns = listOf(4, 6, 8)[i]) }
+            }
+            Toggle("cover screen keeps the unfolded layout, just smaller", settings.coverMirrorsInner) { v ->
+                onChange { it.copy(coverMirrorsInner = v) }
             }
             Choice("tile size on big screens", listOf("small", "normal", "large"), settings.bigScreenTileScale) { i ->
                 onChange { it.copy(bigScreenTileScale = i) }
@@ -330,3 +346,6 @@ private fun PermissionRow(title: String, detail: String, granted: Boolean, onCli
         Text(detail, style = MetroType.caption, color = palette.subtle)
     }
 }
+
+/** Where a new background comes from. */
+enum class WallpaperSource { Photo, Live, System }

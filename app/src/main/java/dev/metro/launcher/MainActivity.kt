@@ -1,6 +1,16 @@
 package dev.metro.launcher
 
+import android.app.WallpaperManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.view.MotionEvent
+import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import dev.metro.launcher.data.LauncherStore
+import dev.metro.launcher.ui.settings.WallpaperSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -80,7 +90,17 @@ class MainActivity : ComponentActivity() {
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) vm.importFrom(uri)
             }
-            val callbacks = remember { callbacks { picker.launch(arrayOf("*/*")) } }
+            val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                if (uri != null) setWallpaperFrom(uri)
+            }
+            val callbacks = remember {
+                callbacks(
+                    pickImportFile = { picker.launch(arrayOf("*/*")) },
+                    pickPhoto = {
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                )
+            }
             MetroTheme(ui.settings) {
                 CompositionLocalProvider(LocalTileAnimations provides ui.settings.liveTiles) {
                     LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
@@ -89,7 +109,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun callbacks(pickImportFile: () -> Unit) = LauncherCallbacks(
+    private fun callbacks(pickImportFile: () -> Unit, pickPhoto: () -> Unit) = LauncherCallbacks(
         onOpenTile = vm::openTile,
         onStartEdit = vm::startEdit,
         onExitEdit = vm::exitEdit,
@@ -116,6 +136,15 @@ class MainActivity : ComponentActivity() {
         onSetAppsPaneCollapsed = vm::setAppsPaneCollapsed,
         onUnhide = vm::unhide,
         onPickImportFile = pickImportFile,
+        onWallpaper = { source ->
+            when (source) {
+                WallpaperSource.Photo -> pickPhoto()
+                WallpaperSource.Live -> openWallpaperPicker(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                WallpaperSource.System -> openWallpaperPicker(
+                    Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "choose a background"),
+                )
+            }
+        },
         onApplyImport = vm::applyImport,
         onDismissImport = vm::dismissImport,
         onOpenChild = vm::openChild,
@@ -136,6 +165,52 @@ class MainActivity : ComponentActivity() {
             AppLauncher.openSettings(this, intent)
         },
     )
+
+    /** Opens a wallpaper picker; the chosen wallpaper then shows through behind the tiles. */
+    private fun openWallpaperPicker(intent: Intent) {
+        vm.changeSettings { it.copy(showWallpaper = true) }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // Some phones have no separate live wallpaper picker; fall back to the general one.
+            try {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "choose a background"))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "This phone has no wallpaper picker", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Sets a photo as the home screen wallpaper and shows it behind the tiles. */
+    private fun setWallpaperFrom(uri: Uri) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        WallpaperManager.getInstance(this@MainActivity)
+                            .setStream(input, null, true, WallpaperManager.FLAG_SYSTEM)
+                    } != null
+                }.getOrDefault(false)
+            }
+            if (ok) vm.changeSettings { it.copy(showWallpaper = true) }
+            else Toast.makeText(this@MainActivity, "Couldn't set that photo as the background", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Live wallpapers that react to touch expect the launcher to pass taps on, as stock launchers do.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP && LauncherStore.settings.value.showWallpaper) {
+            val wm = WallpaperManager.getInstance(this)
+            val token = window.decorView.windowToken
+            if (wm.wallpaperInfo != null && token != null) {
+                runCatching {
+                    wm.sendWallpaperCommand(token, WallpaperManager.COMMAND_TAP, ev.rawX.toInt(), ev.rawY.toInt(), 0, null)
+                }
+            }
+        }
+        return handled
+    }
 
     override fun onResume() {
         super.onResume()

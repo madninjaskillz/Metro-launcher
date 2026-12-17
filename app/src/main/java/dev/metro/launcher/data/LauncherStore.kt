@@ -110,6 +110,9 @@ object LauncherStore {
         put("showTileLabels", s.showTileLabels)
         put("coloredIcons", s.coloredIcons)
         put("startMarginDp", s.startMarginDp)
+        put("coverMirrorsInner", s.coverMirrorsInner)
+        put("innerGridColumns", s.innerGridColumns)
+        put("innerGridWidthDp", s.innerGridWidthDp)
         put("liveTiles", s.liveTiles)
         put("flipSpeed", s.flipSpeed)
         put("appListIcons", s.appListIcons)
@@ -150,6 +153,9 @@ object LauncherStore {
             showTileLabels = o.optBoolean("showTileLabels", d.showTileLabels),
             coloredIcons = o.optBoolean("coloredIcons", d.coloredIcons),
             startMarginDp = o.optInt("startMarginDp", d.startMarginDp),
+            coverMirrorsInner = o.optBoolean("coverMirrorsInner", d.coverMirrorsInner),
+            innerGridColumns = o.optInt("innerGridColumns", d.innerGridColumns),
+            innerGridWidthDp = o.optInt("innerGridWidthDp", d.innerGridWidthDp),
             liveTiles = o.optBoolean("liveTiles", d.liveTiles),
             flipSpeed = o.optInt("flipSpeed", d.flipSpeed),
             appListIcons = o.optBoolean("appListIcons", d.appListIcons),

@@ -44,6 +44,11 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   so the tiles take the full width with no side strip. Swipe left on the tiles to slide the list
   in; swipe right, tap the tiles or press back to put it away. The ‹ button in the slid-in list docks
   it beside the tiles again.
+- **Cover screen keeps the unfolded layout.** On a foldable, folding to the cover screen shows the
+  same tile arrangement as the inner screen, just smaller, instead of reflowing it. Turn this off
+  under settings → tiles to get the usual phone columns back.
+- **Backgrounds.** Settings → background lets you pick a photo, a live wallpaper or any other
+  wallpaper app. Live wallpapers play behind the tiles and get your taps, as with a stock launcher.
 - **Glass taskbar.** A translucent bar with real background blur on Android 12+ (when the phone has
   window blur on; battery saver turns it off), falling back to a frosted tint. Blur, opacity, icon
   size, alignment and how many recent apps it shows are all adjustable, and it can be shown on

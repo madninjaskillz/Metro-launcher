@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -108,6 +110,7 @@ data class LauncherCallbacks(
     val onSetAppsPaneCollapsed: (Boolean) -> Unit = {},
     val onUnhide: (String) -> Unit = {},
     val onPickImportFile: () -> Unit = {},
+    val onWallpaper: (dev.metro.launcher.ui.settings.WallpaperSource) -> Unit = {},
     val onApplyImport: (replace: Boolean) -> Unit = {},
     val onDismissImport: () -> Unit = {},
     val onOpenChild: (TileModel) -> Unit = {},
@@ -125,6 +128,16 @@ data class LauncherScrollState(
 )
 
 enum class LayoutMode { Phone, TwoPane }
+
+/** The big screen's tile grid: its column count and width in dp. */
+data class InnerGrid(val columns: Int, val widthDp: Int)
+
+/** Remembers the big screen's grid so the cover screen can show the same layout, smaller. */
+private fun innerGridRecorder(ui: LauncherUi, callbacks: LauncherCallbacks): (Int, Int) -> Unit = { c, w ->
+    if (ui.settings.innerGridColumns != c || ui.settings.innerGridWidthDp != w) {
+        callbacks.onChangeSettings { it.copy(innerGridColumns = c, innerGridWidthDp = w) }
+    }
+}
 
 /**
  * Which layout a window gets. Phones (and a folded phone's cover screen) page between tiles
@@ -180,6 +193,8 @@ fun LauncherScreen(
                                 bottom = bars.calculateBottomPadding() + 12.dp,
                             ),
                             onShowApps = { scope.launch { state.pager.animateScrollToPage(1) } },
+                            mirror = ui.settings.takeIf { it.coverMirrorsInner && it.innerGridColumns > 0 }
+                                ?.let { InnerGrid(it.innerGridColumns, it.innerGridWidthDp) },
                         )
                     } else {
                         AppList(
@@ -209,6 +224,7 @@ fun LauncherScreen(
                 hiddenApps = ui.hiddenApps,
                 onUnhide = callbacks.onUnhide,
                 onImport = callbacks.onPickImportFile,
+                onWallpaper = callbacks.onWallpaper,
             )
         }
 
@@ -294,6 +310,7 @@ private fun TwoPane(
                     bottom = bottom + 12.dp,
                 ),
                 onShowApps = null,
+                onGridMeasured = innerGridRecorder(ui, callbacks),
             )
         }
         Spacer(Modifier.width(gapWidth))
@@ -382,6 +399,7 @@ private fun SlideOverAppList(
                 bottom = bars.calculateBottomPadding() + 12.dp,
             ),
             onShowApps = null,
+            onGridMeasured = innerGridRecorder(ui, callbacks),
         )
         if (progress.value > 0f) {
             // Dim the tiles a little; tapping them puts the list away.
@@ -436,6 +454,8 @@ fun StartScreen(
     scroll: ScrollState,
     padding: PaddingValues,
     onShowApps: (() -> Unit)?,
+    mirror: InnerGrid? = null,
+    onGridMeasured: ((Int, Int) -> Unit)? = null,
 ) {
     val palette = LocalMetro.current
     Column(
@@ -472,9 +492,11 @@ fun StartScreen(
                 modifier = Modifier.padding(vertical = 24.dp),
             )
         }
-        TileGrid(
+        // On a cover screen we can draw the big screen's grid at a smaller scale, so the tiles keep
+        // the arrangement they had unfolded instead of reflowing into fewer columns.
+        val grid: @Composable (Int) -> Unit = { cols -> TileGrid(
             tiles = ui.tiles,
-            columns = columns,
+            columns = cols,
             editingKey = ui.editingKey,
             onOpen = callbacks.onOpenTile,
             onStartEdit = callbacks.onStartEdit,
@@ -485,7 +507,23 @@ fun StartScreen(
             onCustomise = { callbacks.onCustomiseTile(it) },
             openDrawerKey = ui.openDrawerKey,
             onOpenChild = callbacks.onOpenChild,
-        )
+        ) }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val available = maxWidth.value
+            if (onGridMeasured != null) {
+                val w = available.roundToInt()
+                LaunchedEffect(columns, w) { onGridMeasured(columns, w) }
+            }
+            if (mirror != null && mirror.widthDp > 0 && mirror.columns > 0) {
+                val d = LocalDensity.current
+                val f = available / mirror.widthDp
+                CompositionLocalProvider(LocalDensity provides Density(d.density * f, d.fontScale)) {
+                    grid(mirror.columns)
+                }
+            } else {
+                grid(columns)
+            }
+        }
         if (onShowApps != null) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
                 CircleArrow(
