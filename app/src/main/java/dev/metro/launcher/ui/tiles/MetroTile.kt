@@ -66,7 +66,7 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     val items = tile.live?.items.orEmpty()
     val animate = LocalTileAnimations.current
     val forcedBack = tile.key in LocalPreviewBackFaces.current
-    val canFlip = animate && tile.size != TileSize.Small && items.isNotEmpty()
+    val canFlip = animate && !tile.size.isSmall && items.isNotEmpty()
 
     var face by remember(tile.key) { mutableIntStateOf(0) }
     val rotation = remember(tile.key) { Animatable(0f) }
@@ -137,9 +137,10 @@ private fun DrawerFront(tile: TileModel) {
     val count = tile.live?.count ?: 0
     val children = tile.children.orEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cols = when (tile.size) { TileSize.Small -> 2; TileSize.Medium -> 3; TileSize.Wide -> 6 }
-        val rows = if (tile.size == TileSize.Small) 2 else 2
-        val labelSpace = if (tile.size == TileSize.Small || !LocalLook.current.showTileLabels) 0.dp else 24.dp
+        // Roughly 1.5 mini icons per grid unit, at least a 2x2 grid.
+        val cols = (tile.size.w * 3 / 2).coerceAtLeast(2)
+        val rows = (tile.size.h * 3 / 2).coerceAtLeast(2) - if (tile.size.h >= 2) 1 else 0
+        val labelSpace = if (tile.size.isSmall || !LocalLook.current.showTileLabels) 0.dp else 24.dp
         val cell = minOf((maxWidth - 12.dp) / cols, (maxHeight - labelSpace - 12.dp) / rows)
         Column(Modifier.padding(6.dp)) {
             children.take(cols * rows).chunked(cols).forEach { row ->
@@ -152,7 +153,7 @@ private fun DrawerFront(tile: TileModel) {
                 }
             }
         }
-        if (tile.size != TileSize.Small && LocalLook.current.showTileLabels) {
+        if (!tile.size.isSmall && LocalLook.current.showTileLabels) {
             Text(
                 text = tile.label,
                 style = MetroType.tileLabel,
@@ -179,8 +180,8 @@ private fun TileFront(tile: TileModel) {
     val count = tile.live?.count ?: 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shortSide = if (maxWidth < maxHeight) maxWidth else maxHeight
-        when (tile.size) {
-            TileSize.Small -> {
+        when {
+            tile.size.isSmall -> {
                 AppGlyph(tile.app, shortSide * 0.5f, Modifier.align(Alignment.Center))
                 if (count > 0) {
                     Text(
@@ -221,7 +222,7 @@ private fun TileFront(tile: TileModel) {
 private fun TileBack(tile: TileModel, item: LiveItem) {
     val count = tile.live?.count ?: 0
     Box(Modifier.fillMaxSize()) {
-        if (tile.size == TileSize.Wide) {
+        if (tile.size.isWide) {
             Row(Modifier.fillMaxSize().padding(bottom = 24.dp)) {
                 if (item.image != null) {
                     Image(
@@ -233,13 +234,13 @@ private fun TileBack(tile: TileModel, item: LiveItem) {
                 }
                 Column(Modifier.padding(start = if (item.image != null) 2.dp else 10.dp, top = 8.dp, end = 10.dp)) {
                     Text(item.title, style = MetroType.tileTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(item.text, style = MetroType.tileText, color = Color.White.copy(alpha = 0.85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(item.text, style = MetroType.tileText, color = Color.White.copy(alpha = 0.85f), maxLines = 3 * tile.size.h / 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.Top) {
                 Text(item.title, style = MetroType.tileTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.text, style = MetroType.tileText, color = Color.White.copy(alpha = 0.85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(item.text, style = MetroType.tileText, color = Color.White.copy(alpha = 0.85f), maxLines = 3 * tile.size.h / 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (LocalLook.current.showTileLabels) {

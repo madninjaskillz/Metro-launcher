@@ -320,27 +320,28 @@ object LauncherImport {
             is String -> when (v.trim().lowercase()) {
                 "small", "s", "mini", "tiny" -> return TileSize.Small
                 "medium", "m", "normal", "default", "square" -> return TileSize.Medium
-                "wide", "w", "large", "l", "big", "xl", "extralarge" -> return TileSize.Wide
-                else -> v.trim().toIntOrNull()?.let { return sizeFromIndex(it) }
+                "wide", "w" -> return TileSize.Wide
+                "large", "l", "big", "xl", "extralarge" -> return TileSize.Large
+                "tall", "t", "vertical", "portrait" -> return TileSize.Tall
+                else -> {
+                    v.trim().toIntOrNull()?.let { return sizeFromIndex(it) }
+                    runCatching { TileSize.valueOf(v.trim()) }.getOrNull()?.let { return it }
+                }
             }
             is Number -> return sizeFromIndex(v.toInt())
         }
         val w = num(m["spanx"] ?: m["width"] ?: m["colspan"] ?: m["w"] ?: m["cols"])
         val h = num(m["spany"] ?: m["height"] ?: m["rowspan"] ?: m["h"] ?: m["rows"])
-        if (w != null && h != null && w in 1..8 && h in 1..8) {
-            return when {
-                w >= 3 || w > h -> TileSize.Wide
-                w >= 2 -> TileSize.Medium
-                else -> TileSize.Small
-            }
-        }
+        // Exact spans: keep the backup's own width and height.
+        if (w != null && h != null && w in 1..TileSize.MAX && h in 1..TileSize.MAX) return TileSize.of(w.toInt(), h.toInt())
         return null
     }
 
     private fun sizeFromIndex(i: Int) = when (i) {
         0 -> TileSize.Small
         1 -> TileSize.Medium
-        2, 3 -> TileSize.Wide
+        2 -> TileSize.Wide
+        3 -> TileSize.Large
         else -> null
     }
 

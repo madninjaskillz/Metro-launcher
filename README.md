@@ -14,7 +14,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 
 ## What it does
 
-- **Live tiles.** Small, medium and wide tiles. With notification access, tiles show unread
+- **Tile sizes.** Small (1×1), medium (2×2), wide (4×2), large (4×4) and tall (2×4), or any custom
+  width and height up to 8×8 grid units.
+- **Live tiles.** With notification access, tiles show unread
   counts, and medium and wide tiles flip over every few seconds to show the newest message,
   email or event, cycling through up to five.
 - **Drawers.** A drawer is a tile that holds other tiles; tap it and its tiles open in a band just

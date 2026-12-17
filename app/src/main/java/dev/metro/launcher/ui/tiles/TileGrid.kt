@@ -280,7 +280,7 @@ fun TileGrid(
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowForward, null, tint = palette.background,
-                                    modifier = Modifier.size(18.dp).rotate(if (tile.size == TileSize.Wide) 135f else -45f),
+                                    modifier = Modifier.size(18.dp).rotate(if (tile.size.next().w * tile.size.next().h < tile.size.w * tile.size.h) 135f else -45f),
                                 )
                             }
                         }

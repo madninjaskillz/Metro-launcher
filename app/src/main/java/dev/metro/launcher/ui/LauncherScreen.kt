@@ -419,7 +419,7 @@ private fun ImportDialog(
                     Text(
                         preview.tiles.take(12).joinToString("\n") { t ->
                             val name = t.label ?: apps.firstOrNull { it.key == t.key }?.label ?: t.key
-                            "$name  ·  ${t.size.name.lowercase()}"
+                            "$name  ·  ${t.size.name.lowercase()}" + (t.children?.let { "  (drawer of ${it.size})" } ?: "")
                         } + if (preview.tiles.size > 12) "\n…and ${preview.tiles.size - 12} more" else "",
                         style = MetroType.caption, color = palette.subtle,
                     )

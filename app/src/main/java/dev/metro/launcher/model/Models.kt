@@ -5,16 +5,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** Tile footprint in grid units. One unit is a small tile. */
-enum class TileSize(val w: Int, val h: Int) {
-    Small(1, 1),
-    Medium(2, 2),
-    Wide(4, 2);
+/**
+ * Tile footprint in grid units, where one unit is a small tile. Any size from 1×1 to 8×8 works;
+ * the named sizes are the usual ones.
+ */
+@Immutable
+data class TileSize(val w: Int, val h: Int) {
+    /** The preset's name, or "3x2" style for a custom size. Used when saving. */
+    val name: String get() = presets.entries.firstOrNull { it.value == this }?.key ?: "${w}x$h"
 
-    fun next(): TileSize = when (this) {
-        Medium -> Wide
-        Wide -> Small
-        Small -> Medium
+    val isSmall: Boolean get() = w == 1 || h == 1
+    val isWide: Boolean get() = w > h
+
+    /** The resize button cycles through the presets. */
+    fun next(): TileSize {
+        val list = presets.values.toList()
+        val i = list.indexOf(this)
+        return if (i < 0) Medium else list[(i + 1) % list.size]
+    }
+
+    companion object {
+        const val MAX = 8
+        val Small = TileSize(1, 1)
+        val Medium = TileSize(2, 2)
+        val Wide = TileSize(4, 2)
+        val Large = TileSize(4, 4)
+        val Tall = TileSize(2, 4)
+
+        val presets: Map<String, TileSize> = linkedMapOf(
+            "Small" to Small, "Medium" to Medium, "Wide" to Wide, "Large" to Large, "Tall" to Tall,
+        )
+
+        fun of(w: Int, h: Int) = TileSize(w.coerceIn(1, MAX), h.coerceIn(1, MAX))
+
+        /** Reads a preset name ("Wide") or a custom "WxH" size; throws on anything else. */
+        fun valueOf(text: String): TileSize {
+            presets[text]?.let { return it }
+            presets.entries.firstOrNull { it.key.equals(text, ignoreCase = true) }?.let { return it.value }
+            val m = Regex("(\\d+)\\s*[xX×]\\s*(\\d+)").matchEntire(text.trim()) ?: throw IllegalArgumentException(text)
+            return of(m.groupValues[1].toInt(), m.groupValues[2].toInt())
+        }
     }
 }
 

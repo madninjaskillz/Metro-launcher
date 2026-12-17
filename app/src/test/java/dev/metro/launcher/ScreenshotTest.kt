@@ -124,9 +124,13 @@ private val tiles = listOf(
     TileModel(health.key, health, TileSize.Small, null),
     TileModel(news.key, news, TileSize.Small, null),
     TileModel(browser.key, browser, TileSize.Wide, null),
+    TileModel(home.key, home, TileSize.Tall, null),
+    TileModel(tools.key, tools, TileSize.of(2, 1), null),
+    TileModel(share.key, share, TileSize.of(2, 1), null),
+    TileModel(accounts.key, accounts, TileSize.Large, LiveTileData(1, listOf(LiveItem("Security check-up", "Two new sign-ins this week. Review your devices and turn on two-step verification for the accounts that don't have it yet.", now)))),
 )
 
-private val flipped = setOf(messaging.key, mail.key, calendar.key, weather.key)
+private val flipped = setOf(messaging.key, mail.key, calendar.key, weather.key, accounts.key)
 
 private val baseUi = LauncherUi(
     tiles = tiles,

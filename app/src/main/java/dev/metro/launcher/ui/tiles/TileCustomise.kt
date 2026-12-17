@@ -84,10 +84,23 @@ fun TileCustomiseSheet(
             )
             Spacer(Modifier.height(14.dp))
             Text("size", style = MetroType.body, color = palette.subtle)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TileSize.entries.forEach { size ->
-                    Chip(size.name.lowercase(), selected = tile.size == size) { onSize(size) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TileSize.presets.forEach { (name, size) ->
+                    Chip("${name.lowercase()} ${size.w}×${size.h}", selected = tile.size == size) { onSize(size) }
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            // Any size: step the width and height one grid unit at a time.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("width", style = MetroType.body, color = palette.foreground)
+                Chip("−", selected = false) { onSize(TileSize.of(tile.size.w - 1, tile.size.h)) }
+                Text("${tile.size.w}", style = MetroType.item, color = palette.foreground)
+                Chip("+", selected = false) { onSize(TileSize.of(tile.size.w + 1, tile.size.h)) }
+                Spacer(Modifier.size(8.dp))
+                Text("height", style = MetroType.body, color = palette.foreground)
+                Chip("−", selected = false) { onSize(TileSize.of(tile.size.w, tile.size.h - 1)) }
+                Text("${tile.size.h}", style = MetroType.item, color = palette.foreground)
+                Chip("+", selected = false) { onSize(TileSize.of(tile.size.w, tile.size.h + 1)) }
             }
             Spacer(Modifier.height(14.dp))
             Text("colour", style = MetroType.body, color = palette.subtle)

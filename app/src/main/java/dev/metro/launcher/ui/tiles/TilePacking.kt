@@ -29,8 +29,8 @@ fun packTiles(sizes: List<TileSize>, columns: Int): PackedGrid {
         var y = 0
         var placed: Placement? = null
         while (placed == null) {
-            // Keep multi-unit tiles aligned to their own size, so mediums sit on even columns.
-            val step = if (w >= 2) 2 else 1
+            // Keep even-width tiles on even columns, so mediums line up as they do on the phone.
+            val step = if (w % 2 == 0) 2 else 1
             var x = 0
             while (x + w <= cols) {
                 if (fits(x, y, w, h)) {

@@ -35,6 +35,24 @@ class TilePackingTest {
     }
 
     @Test
+    fun oddAndTallSizesPack() {
+        val grid = packTiles(listOf(TileSize.Tall, TileSize.of(3, 1), TileSize.Small), 6)
+        assertEquals(Placement(0, 0, 2, 4), grid.placements[0])
+        assertEquals(Placement(2, 0, 3, 1), grid.placements[1])
+        assertEquals(Placement(5, 0, 1, 1), grid.placements[2])
+    }
+
+    @Test
+    fun sizesReadPresetsAndCustom() {
+        assertEquals(TileSize.Wide, TileSize.valueOf("Wide"))
+        assertEquals(TileSize.Large, TileSize.valueOf("large"))
+        assertEquals(TileSize(3, 2), TileSize.valueOf("3x2"))
+        assertEquals("3x2", TileSize(3, 2).name)
+        assertEquals("Tall", TileSize(2, 4).name)
+        assertEquals(TileSize.Large, TileSize.Wide.next())
+    }
+
+    @Test
     fun columnCountsAreEven() {
         assertEquals(4, evenColumns(360f, 84f))
         assertEquals(8, evenColumns(700f, 84f))
