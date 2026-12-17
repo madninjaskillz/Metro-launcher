@@ -98,6 +98,8 @@ data class LiveItem(
     val image: ImageBitmap? = null,
     /** The notification's own key, so a tap can open it (see LiveTileHub.open). */
     val notificationKey: String? = null,
+    /** A bigger picture for behind the tile's text: the notification's photo, else its large icon. */
+    val backdrop: ImageBitmap? = null,
 )
 
 /** Everything a live tile knows about one app's notifications. */

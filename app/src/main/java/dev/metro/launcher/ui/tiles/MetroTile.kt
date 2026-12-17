@@ -298,6 +298,10 @@ private fun TileFront(tile: TileModel) {
 private fun TileBack(tile: TileModel, item: LiveItem) {
     val count = tile.live?.count ?: 0
     Box(Modifier.fillMaxSize()) {
+        // The notification's picture fills the tile faintly behind the text.
+        item.backdrop?.let {
+            Image(it, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.33f, modifier = Modifier.fillMaxSize())
+        }
         if (tile.size.isWide) {
             Row(Modifier.fillMaxSize().padding(bottom = 24.dp)) {
                 if (item.image != null) {

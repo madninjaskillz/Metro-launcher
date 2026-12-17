@@ -51,7 +51,7 @@ class TileNotificationListener : NotificationListenerService() {
         } catch (e: SecurityException) {
             return
         } ?: return
-        val iconPx = (96 * resources.displayMetrics.density).toInt()
+        val iconPx = (160 * resources.displayMetrics.density).toInt()
         val relevant = active.filter { it.packageName != packageName && isRelevant(it) }
         LiveTileHub.notifications = relevant.associate { it.key to it.notification }
         LiveTileHub.data.value = relevant
@@ -95,6 +95,30 @@ class TileNotificationListener : NotificationListenerService() {
         val image = imageCache.get(cacheKey) ?: runCatching {
             n.getLargeIcon()?.loadDrawable(this)?.toBitmap(iconPx, iconPx)?.asImageBitmap()
         }.getOrNull()?.also { imageCache.put(cacheKey, it) }
-        return LiveItem(title.trim(), text.trim(), sbn.postTime, image, sbn.key)
+        val backdrop = imageCache.get("$cacheKey#bg") ?: runCatching { bigPicture(n) }.getOrNull()
+            ?.let { scaleDown(it, 512).asImageBitmap() }
+            ?.also { imageCache.put("$cacheKey#bg", it) }
+        return LiveItem(title.trim(), text.trim(), sbn.postTime, image, sbn.key, backdrop ?: image)
+    }
+
+    /** The photo in a "big picture" notification, if it has one. */
+    private fun bigPicture(n: Notification): android.graphics.Bitmap? {
+        val extras = n.extras
+        @Suppress("DEPRECATION")
+        (extras.get(Notification.EXTRA_PICTURE) as? android.graphics.Bitmap)?.let { return it }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            extras.getParcelable(Notification.EXTRA_PICTURE_ICON, android.graphics.drawable.Icon::class.java)
+                ?.loadDrawable(this)?.let { d ->
+                    val w = d.intrinsicWidth.coerceIn(1, 1024)
+                    val h = d.intrinsicHeight.coerceIn(1, 1024)
+                    return d.toBitmap(w, h)
+                }
+        }
+        return null
+    }
+
+    private fun scaleDown(b: android.graphics.Bitmap, max: Int): android.graphics.Bitmap {
+        val s = max.toFloat() / maxOf(b.width, b.height)
+        return if (s >= 1f) b else android.graphics.Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true)
     }
 }

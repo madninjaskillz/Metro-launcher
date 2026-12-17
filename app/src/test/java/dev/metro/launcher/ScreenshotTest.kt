@@ -415,6 +415,24 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun notificationPicture() {
+        val bmp = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint()
+        paint.shader = android.graphics.RadialGradient(150f, 120f, 200f, 0xFFFFC46B.toInt(), 0xFF7A2E8C.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 300f, 300f, paint)
+        paint.shader = null
+        paint.color = 0xFF2B1B3A.toInt(); c.drawCircle(150f, 130f, 60f, paint); c.drawOval(40f, 210f, 260f, 400f, paint)
+        val picture = bmp.asImageBitmap()
+        val tiles = baseUi.tiles.map { t ->
+            if (t.live?.items?.isNotEmpty() == true) t.copy(live = t.live!!.copy(items = t.live!!.items.map { it.copy(backdrop = picture) })) else t
+        }
+        compose.setContent { Launcher(ui = baseUi.copy(tiles = tiles)) }
+        shot("27_notification_pictures")
+    }
+
+    @Test
     @Config(qualifiers = "w851dp-h720dp-xhdpi")
     fun glassAppList() {
         compose.setContent {
