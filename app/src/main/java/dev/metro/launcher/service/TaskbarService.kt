@@ -24,6 +24,16 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -192,10 +202,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 val recent by RecentApps.packages.collectAsStateWithLifecycle()
                 val foreground by RecentApps.foreground.collectAsStateWithLifecycle()
                 val blurOn by blurAvailable.collectAsStateWithLifecycle()
-                val pinnedApps = remember(apps, pins, tiles) {
-                    val pkgs = pins ?: tiles.orEmpty().mapNotNull { t -> apps.firstOrNull { it.key == t.key }?.packageName }.distinct().take(5)
-                    pkgs.mapNotNull { p -> apps.firstOrNull { it.packageName == p } }
-                }
+                val pinnedApps = remember(apps, pins, tiles) { dev.metro.launcher.data.taskbarApps(pins, tiles, apps) }
                 val recentApps = remember(apps, recent) { recent.mapNotNull { p -> apps.firstOrNull { it.packageName == p } } }
                 val glassBlurred = settings.taskbarGlass && blurOn && settings.taskbarBlurDp > 0
                 val isExpanded by expanded.collectAsStateWithLifecycle()
@@ -249,6 +256,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                                     LauncherStore.setTaskbar(list)
                                 }
                             },
+                            onShowMenu = { entries, x -> showAppMenu(entries, x) },
                             onAppInfo = { app ->
                                 collapseBar()
                                 AppLauncher.appInfo(this@TaskbarService, app.packageName)
@@ -349,7 +357,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     }
 
     private fun collapseBar() {
-        if (!autoHide() || menu != null) return
+        if (!autoHide() || menu != null || appMenu != null) return
         collapseJob?.cancel()
         expanded.value = false
         applyWindowShape()
@@ -377,6 +385,70 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         )
         window.setGravity(if (folded) Gravity.BOTTOM or Gravity.START else Gravity.BOTTOM)
         applyBlur()
+    }
+
+    private var appMenu: ComponentDialog? = null
+
+    /**
+     * A taskbar icon's menu, in its own overlay window just above the icon: the bar's window is
+     * only as tall as the bar, so a menu drawn inside it would be cut off (or not show at all).
+     */
+    private fun showAppMenu(entries: List<Pair<String, () -> Unit>>, centreX: Float) {
+        appMenu?.let { runCatching { it.dismiss() } }
+        collapseJob?.cancel()
+        val themed = ContextThemeWrapper(this, R.style.Theme_Metro_Overlay)
+        val density = resources.displayMetrics.density
+        val settings = LauncherStore.settings.value
+        val barPx = ((settings.taskbarIconDp + 16) * density).toInt()
+        val widthPx = (230 * density).toInt()
+        val screenW = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width()
+        val d = ComponentDialog(themed)
+        val view = ComposeView(themed).apply {
+            setContent {
+                val s by LauncherStore.settings.collectAsStateWithLifecycle()
+                MetroTheme(s) {
+                    val palette = dev.metro.launcher.ui.theme.LocalMetro.current
+                    Column(Modifier.clip(RoundedCornerShape(8.dp)).background(palette.chrome).padding(vertical = 6.dp)) {
+                        entries.forEach { (label, action) ->
+                            Text(
+                                label,
+                                style = dev.metro.launcher.ui.theme.MetroType.body.copy(fontSize = 17.sp),
+                                color = palette.foreground,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        runCatching { d.dismiss() }
+                                        action()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        d.setContentView(view)
+        d.setCancelable(true)
+        d.setCanceledOnTouchOutside(true)
+        d.setOnDismissListener {
+            if (appMenu === d) appMenu = null
+            scheduleCollapse()
+        }
+        d.window?.apply {
+            setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setLayout(widthPx, WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM or Gravity.START)
+            attributes = attributes.apply {
+                x = (centreX - widthPx / 2f).toInt().coerceIn(0, (screenW - widthPx).coerceAtLeast(0))
+                y = barPx + (6 * density).toInt()
+            }
+            addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            decorView.setPadding(0, 0, 0, 0)
+        }
+        appMenu = d
+        d.show()
     }
 
     private var menu: ComponentDialog? = null
@@ -541,3 +613,4 @@ private class OutsideTouchDialog(
         return super.onTouchEvent(event)
     }
 }
+

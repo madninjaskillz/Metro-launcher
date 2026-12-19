@@ -74,7 +74,7 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   under settings → tiles to get the usual phone columns back.
 - **Backgrounds.** Settings → background lets you pick a photo, a live wallpaper or any other
   wallpaper app. Live wallpapers play behind the tiles and get your taps, as with a stock launcher.
-- **Taskbar icons.** Press and hold an icon, then let go, for its menu: pin or unpin, move left or
+- **Taskbar icons.** Settings → taskbar → pinned apps lists the bar's apps to reorder, unpin or add. On the bar, press and hold an icon, then let go, for its menu: pin or unpin, move left or
   right, open side by side, app info, close. Press and hold a pinned icon and drag it to move it.
 - **Glass taskbar.** A translucent bar with real background blur on Android 12+ (when the phone has
   window blur on; battery saver turns it off), falling back to a frosted tint. Blur, opacity, icon

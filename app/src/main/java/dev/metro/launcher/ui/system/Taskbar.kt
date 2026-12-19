@@ -31,6 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,6 +161,11 @@ data class TaskbarAppActions(
     val onMove: (Int, Int) -> Unit = { _, _ -> },
     val onAppInfo: (AppEntry) -> Unit = {},
     val onClose: (AppEntry) -> Unit = {},
+    /**
+     * Shows an icon's menu outside the bar's own window, which is too short to hold one. Gets the
+     * menu's entries and the icon's centre, in px from the bar's left edge. Null uses an in-place menu.
+     */
+    val onShowMenu: ((List<Pair<String, () -> Unit>>, Float) -> Unit)? = null,
 )
 
 /**
@@ -183,6 +192,16 @@ private fun TaskbarApp(
     var dragging by remember { mutableStateOf(false) }
     val slotPx = with(density) { (iconSize + 16).dp.toPx() }
     val pinned = pinnedIndex >= 0
+    var centreX by remember { mutableFloatStateOf(0f) }
+    fun menuEntries(): List<Pair<String, () -> Unit>> = buildList {
+        if (pinned) add("unpin from taskbar" to { actions.onUnpin(app) })
+        else add("pin to taskbar" to { actions.onPin(app) })
+        if (pinned && pinnedIndex > 0) add("move left" to { actions.onMove(pinnedIndex, pinnedIndex - 1) })
+        if (pinned && pinnedIndex < pinnedCount - 1) add("move right" to { actions.onMove(pinnedIndex, pinnedIndex + 1) })
+        add("open side by side" to { onAppSideBySide(app) })
+        add("app info" to { actions.onAppInfo(app) })
+        if (active) add("close" to { actions.onClose(app) })
+    }
     Box(
         Modifier
             .padding(horizontal = 3.dp)
@@ -195,39 +214,62 @@ private fun TaskbarApp(
                 }
             }
             .size((iconSize + 10).dp)
+            .onGloballyPositioned { centreX = it.positionInWindow().x + it.size.width / 2f }
             .pointerInput(app.key, pinnedIndex, pinnedCount) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = {
-                        dragging = true
-                        haptics.press()
-                    },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        if (pinned) {
-                            val min = -pinnedIndex * slotPx
-                            val max = (pinnedCount - 1 - pinnedIndex) * slotPx
-                            val before = (dragX / slotPx).roundToInt()
-                            dragX = (dragX + amount.x).coerceIn(min, max)
-                            if ((dragX / slotPx).roundToInt() != before) haptics.tick()
+                // One gesture for all three: tap opens, hold then let go opens the menu, hold then
+                // drag moves a pinned app along the bar.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var moved = false
+                    val upBeforeHold = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val c = e.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
+                            if (!c.pressed) return@withTimeoutOrNull true
+                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                moved = true
+                                return@withTimeoutOrNull false
+                            }
                         }
-                    },
-                    onDragEnd = {
-                        val steps = (dragX / slotPx).roundToInt()
-                        when {
-                            pinned && steps != 0 -> actions.onMove(pinnedIndex, pinnedIndex + steps)
-                            // Held and let go without moving: show the menu.
-                            abs(dragX) < slotPx / 4 -> menuOpen = true
+                        @Suppress("UNREACHABLE_CODE") false
+                    }
+                    when {
+                        upBeforeHold == true -> onApp(app)
+                        moved -> Unit
+                        else -> {
+                            // Held: lift the icon.
+                            dragging = true
+                            haptics.press()
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c.pressed) break
+                                c.consume()
+                                if (pinned) {
+                                    val min = -pinnedIndex * slotPx
+                                    val max = (pinnedCount - 1 - pinnedIndex) * slotPx
+                                    val before = (dragX / slotPx).roundToInt()
+                                    // The icon itself moves with dragX, so add it back to get the finger's real travel.
+                                    dragX = (c.position.x + dragX - down.position.x).coerceIn(min, max)
+                                    if ((dragX / slotPx).roundToInt() != before) haptics.tick()
+                                }
+                            }
+                            val steps = (dragX / slotPx).roundToInt()
+                            when {
+                                pinned && steps != 0 -> actions.onMove(pinnedIndex, pinnedIndex + steps)
+                                // Held and let go without moving: show the menu.
+                                abs(dragX) < slotPx / 4 -> {
+                                    val entries = menuEntries()
+                                    val show = actions.onShowMenu
+                                    if (show != null) show(entries, centreX) else menuOpen = true
+                                }
+                            }
+                            dragX = 0f
+                            dragging = false
                         }
-                        dragX = 0f
-                        dragging = false
-                    },
-                    onDragCancel = {
-                        dragX = 0f
-                        dragging = false
-                    },
-                )
+                    }
+                }
             }
-            .combinedClickable(onClick = { onApp(app) })
             .semantics { contentDescription = app.label },
         contentAlignment = Alignment.Center,
     ) {
@@ -239,15 +281,7 @@ private fun TaskbarApp(
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            buildList {
-                if (pinned) add("unpin from taskbar" to { actions.onUnpin(app) })
-                else add("pin to taskbar" to { actions.onPin(app) })
-                if (pinned && pinnedIndex > 0) add("move left" to { actions.onMove(pinnedIndex, pinnedIndex - 1) })
-                if (pinned && pinnedIndex < pinnedCount - 1) add("move right" to { actions.onMove(pinnedIndex, pinnedIndex + 1) })
-                add("open side by side" to { onAppSideBySide(app) })
-                add("app info" to { actions.onAppInfo(app) })
-                if (active) add("close" to { actions.onClose(app) })
-            }.forEach { (label, action) ->
+            menuEntries().forEach { (label, action) ->
                 DropdownMenuItem(
                     text = { Text(label, style = MetroType.body.copy(fontSize = 17.sp)) },
                     onClick = {

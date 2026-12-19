@@ -631,4 +631,21 @@ class ScreenshotTest {
         shot("30_widget_picker")
     }
 
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun taskbarPins() {
+        compose.setContent {
+            MetroTheme(baseUi.settings) {
+                Box(Modifier.fillMaxSize().background(Color.Black).padding(20.dp)) {
+                    dev.metro.launcher.ui.settings.TaskbarPinsEditor(
+                        previewApps = allApps,
+                        previewPinned = listOf(phone, messaging, mail, browser, photos).map { it.packageName },
+                    )
+                }
+            }
+        }
+        shot("31_taskbar_pins")
+    }
+
 }

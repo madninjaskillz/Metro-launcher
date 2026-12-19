@@ -306,6 +306,10 @@ fun SettingsPane(
                     }
                 }
                 Caption("Taskbar blur needs Android 12 or later, and battery saver turns it off.")
+
+                Section("pinned apps")
+                Caption("The order here is the order on the bar. You can also press and hold an icon on the bar.")
+                TaskbarPinsEditor()
             }
 
                     }
