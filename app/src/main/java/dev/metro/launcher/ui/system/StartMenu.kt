@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.metro.launcher.model.AppEntry
 import dev.metro.launcher.model.TileModel
 import dev.metro.launcher.ui.apps.AppList
@@ -78,13 +79,18 @@ fun StartMenu(
                 listOf("tiles", "apps").forEachIndexed { i, name ->
                     Text(
                         name,
-                        style = MetroType.header,
+                        style = MetroType.header.copy(fontSize = 24.sp),
                         color = if (showList == (i == 1)) palette.foreground else palette.subtle,
                         modifier = Modifier.clickable { onShowList(i == 1) }.padding(end = 20.dp),
                     )
                 }
             }
             if (showList) {
+                // A smaller list than on the home screen, to fit more in the pop-up.
+                val look = dev.metro.launcher.ui.theme.LocalLook.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    dev.metro.launcher.ui.theme.LocalLook provides look.copy(appListTextScale = look.appListTextScale * 0.8f),
+                ) {
                 AppList(
                     apps = apps,
                     listState = rememberLazyListState(),
@@ -100,6 +106,7 @@ fun StartMenu(
                     collapsedGroups = collapsedGroups,
                     modifier = Modifier.fillMaxSize(),
                 )
+                }
             } else {
                 Column(
                     Modifier
@@ -109,7 +116,7 @@ fun StartMenu(
                 ) {
                     TileGrid(
                         tiles = tiles,
-                        columns = evenColumns(gridWidth.value, 64f, min = 4, max = 8),
+                        columns = evenColumns(gridWidth.value, 56f, min = 4, max = 12),
                         editingKey = null,
                         onOpen = { t -> if (t.isDrawer) openDrawer = if (openDrawer == t.key) null else t.key else onOpenTile(t) },
                         openDrawerKey = openDrawer,

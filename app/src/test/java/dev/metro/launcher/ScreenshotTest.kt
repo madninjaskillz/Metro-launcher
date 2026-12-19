@@ -274,13 +274,13 @@ class ScreenshotTest {
                         Text("Some other app", style = MetroType.pivot, color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(32.dp))
                         Box(
                             Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 60.dp)
-                                .size(width = 520.dp, height = 576.dp),
+                                .size(width = 700.dp, height = 576.dp),
                         ) {
                             StartMenu(tiles, allApps, {}, {}, {}, {}, glass = true, opacity = 0.9f)
                         }
                         Box(
-                            Modifier.align(Alignment.BottomStart).padding(start = 560.dp, bottom = 60.dp)
-                                .size(width = 400.dp, height = 576.dp),
+                            Modifier.align(Alignment.BottomStart).padding(start = 720.dp, bottom = 60.dp)
+                                .size(width = 540.dp, height = 576.dp),
                         ) {
                             StartMenu(tiles, allApps, {}, {}, {}, {}, glass = true, opacity = 0.9f, showList = true)
                         }

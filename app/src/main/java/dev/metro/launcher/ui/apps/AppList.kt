@@ -257,7 +257,7 @@ fun AppList(
                         ) {
                             Text(
                                 letter.toString(),
-                                style = MetroType.header.copy(fontSize = 28.sp),
+                                style = MetroType.header.copy(fontSize = 28.sp * look.appListTextScale),
                                 color = androidx.compose.ui.graphics.Color.White,
                                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 0.dp),
                             )

@@ -396,7 +396,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val density = resources.displayMetrics.density
         val settings = LauncherStore.settings.value
         val barPx = ((settings.taskbarIconDp + 16) * density).toInt()
-        val width = minOf((metrics.width() * 0.6f).toInt(), (520 * density).toInt())
+        val width = minOf((metrics.width() * 0.8f).toInt(), (760 * density).toInt())
         val height = minOf((metrics.height() * 0.72f).toInt(), (640 * density).toInt())
         val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.taskbarGlass && blurAvailable.value
 
