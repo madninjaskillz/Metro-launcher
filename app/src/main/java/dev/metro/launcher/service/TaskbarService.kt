@@ -501,7 +501,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 win.attributes = win.attributes.apply { x = 0; y = barPx }
             } else {
                 win.setLayout(width, height)
-                win.attributes = win.attributes.apply { x = (8 * density).toInt(); y = barPx + (8 * density).toInt() }
+                win.attributes = win.attributes.apply { x = 0; y = barPx }
             }
         }
         val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.taskbarGlass && blurAvailable.value
@@ -573,8 +573,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             setLayout(width, height)
             setGravity(Gravity.BOTTOM or Gravity.START)
             attributes = attributes.apply {
-                x = (8 * density).toInt()
-                y = barPx + (8 * density).toInt()
+                x = 0
+                y = barPx
             }
             addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
