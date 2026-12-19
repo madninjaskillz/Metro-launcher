@@ -398,6 +398,21 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val barPx = ((settings.taskbarIconDp + 16) * density).toInt()
         val width = minOf((metrics.width() * 0.8f).toInt(), (760 * density).toInt())
         val height = minOf((metrics.height() * 0.72f).toInt(), (640 * density).toInt())
+        // Full screen: everything above the taskbar and below the status bar, edge to edge.
+        val statusPx = if (Build.VERSION.SDK_INT >= 30) {
+            getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+                .getInsets(android.view.WindowInsets.Type.statusBars()).top
+        } else (24 * density).toInt()
+        fun sizeMenu(full: Boolean) {
+            val win = menu?.window ?: return
+            if (full) {
+                win.setLayout(metrics.width(), metrics.height() - barPx - statusPx)
+                win.attributes = win.attributes.apply { x = 0; y = barPx }
+            } else {
+                win.setLayout(width, height)
+                win.attributes = win.attributes.apply { x = (8 * density).toInt(); y = barPx + (8 * density).toInt() }
+            }
+        }
         val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.taskbarGlass && blurAvailable.value
 
         val view = ComposeView(themed).apply {
@@ -409,6 +424,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 val live by LiveTileHub.data.collectAsStateWithLifecycle()
                 val tiles = remember(pins, apps, loaded, live) { buildTileModels(pins.orEmpty(), apps, loaded, live) }
                 val visibleApps = remember(apps, s.hiddenApps) { apps.filter { it.key !in s.hiddenApps } }
+                androidx.compose.runtime.LaunchedEffect(s.startMenuFullScreen) { sizeMenu(s.startMenuFullScreen) }
                 MetroTheme(s) {
                     StartMenu(
                         tiles = tiles,
@@ -418,6 +434,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                         collapsedGroups = s.collapsedGroups,
                         showList = s.startMenuShowsList,
                         onShowList = { v -> LauncherStore.updateSettings { it.copy(startMenuShowsList = v) } },
+                        fullScreen = s.startMenuFullScreen,
+                        onToggleFullScreen = { LauncherStore.updateSettings { it.copy(startMenuFullScreen = !it.startMenuFullScreen) } },
                         onToggleGroup = { l ->
                             LauncherStore.updateSettings {
                                 it.copy(collapsedGroups = if (l in it.collapsedGroups) it.collapsedGroups - l else it.collapsedGroups + l)
@@ -477,6 +495,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         }
         menu = d
         d.show()
+        sizeMenu(settings.startMenuFullScreen)
     }
 
     override fun onInterrupt() = Unit

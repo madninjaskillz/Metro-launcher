@@ -81,7 +81,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
   size, alignment and how many recent apps it shows are all adjustable, and it can be shown on
   small screens too. The task switcher blurs the app behind it as well.
 - **Start menu over any app.** Tap start on the taskbar to open a start menu over whatever app is
-  open, showing either your tiles or the app list (switch with *tiles* / *apps* at the top); tap start again, tap outside or press back to close it. Press
+  open, showing either your tiles or, under *apps*, your start screen as a list (folders open in
+  place) with *all apps* at the top for the full alphabetical list. The small *tiles* / *apps*
+  switch and the full-screen button sit at the top; tap start again, tap outside or press back to close it. Press
   and hold start to go to the home screen.
 - **Richer live tiles.** A music app's tile shows the song playing with its album art and a
   play/pause button. The calendar's tile shows your next event ("in 25 min", "tomorrow 9:00").

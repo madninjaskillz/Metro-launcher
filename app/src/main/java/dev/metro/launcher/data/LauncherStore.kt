@@ -164,6 +164,7 @@ object LauncherStore {
         put("taskbarAutoHide", s.taskbarAutoHide)
         put("taskbarCollapsed", s.taskbarCollapsed)
         put("startMenuShowsList", s.startMenuShowsList)
+        put("startMenuFullScreen", s.startMenuFullScreen)
         put("taskbarGlass", s.taskbarGlass)
         put("taskbarBlurDp", s.taskbarBlurDp)
         put("taskbarOpacity", s.taskbarOpacity.toDouble())
@@ -225,6 +226,7 @@ object LauncherStore {
             taskbarAutoHide = o.optBoolean("taskbarAutoHide", d.taskbarAutoHide),
             taskbarCollapsed = o.optBoolean("taskbarCollapsed", d.taskbarCollapsed),
             startMenuShowsList = o.optBoolean("startMenuShowsList", d.startMenuShowsList),
+            startMenuFullScreen = o.optBoolean("startMenuFullScreen", d.startMenuFullScreen),
             taskbarGlass = o.optBoolean("taskbarGlass", d.taskbarGlass),
             taskbarBlurDp = o.optInt("taskbarBlurDp", d.taskbarBlurDp),
             taskbarOpacity = f("taskbarOpacity", d.taskbarOpacity),

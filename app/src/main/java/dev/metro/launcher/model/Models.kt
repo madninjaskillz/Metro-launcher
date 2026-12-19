@@ -207,6 +207,8 @@ data class LauncherSettings(
     val taskbarCollapsed: Boolean = false,
     /** The pop-up start menu shows the app list (true) or the tiles (false). */
     val startMenuShowsList: Boolean = false,
+    /** The taskbar's start menu fills the screen above the bar. */
+    val startMenuFullScreen: Boolean = false,
     val taskbarGlass: Boolean = true,
     val taskbarBlurDp: Int = 24,
     val taskbarOpacity: Float = 0.45f,
