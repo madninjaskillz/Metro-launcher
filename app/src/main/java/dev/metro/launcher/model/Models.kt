@@ -209,6 +209,8 @@ data class LauncherSettings(
     val startMenuShowsList: Boolean = false,
     /** The taskbar's start menu fills the screen above the bar. */
     val startMenuFullScreen: Boolean = false,
+    /** A home button first on the taskbar, opening Metro's full home screen. */
+    val taskbarHomeButton: Boolean = true,
     val taskbarGlass: Boolean = true,
     val taskbarBlurDp: Int = 24,
     val taskbarOpacity: Float = 0.45f,

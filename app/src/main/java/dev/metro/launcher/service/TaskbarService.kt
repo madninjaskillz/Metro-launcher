@@ -243,6 +243,19 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                             collapseBar()
                             AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true)
                         },
+                        onHome = if (settings.taskbarHomeButton) ({
+                            closeStartMenu()
+                            collapseBar()
+                            runCatching {
+                                startActivity(
+                                    Intent(this@TaskbarService, MainActivity::class.java)
+                                        .setAction(Intent.ACTION_MAIN)
+                                        .addCategory(Intent.CATEGORY_HOME)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+                                    AppLauncher.homeOptions()?.toBundle(),
+                                )
+                            }
+                        }) else null,
                         actions = TaskbarAppActions(
                             onPin = { app ->
                                 val now = pinnedApps.map { it.packageName }
@@ -262,11 +275,17 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                                 AppLauncher.appInfo(this@TaskbarService, app.packageName)
                             },
                             // Leave the app for home, then ask Android to stop it once it's in the background.
+                            // In front: leave it for home first, since Android only stops apps in the
+                            // background. Already in the background: stop it straight away.
                             onClose = { app ->
-                                performGlobalAction(GLOBAL_ACTION_HOME)
-                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                                    { AppLauncher.close(this@TaskbarService, app.packageName) }, 800,
-                                )
+                                if (RecentApps.foreground.value == app.packageName) {
+                                    performGlobalAction(GLOBAL_ACTION_HOME)
+                                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                                        { AppLauncher.close(this@TaskbarService, app.packageName) }, 800,
+                                    )
+                                } else {
+                                    AppLauncher.close(this@TaskbarService, app.packageName)
+                                }
                             },
                         ),
                         onTaskView = {

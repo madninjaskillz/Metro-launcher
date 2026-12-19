@@ -299,6 +299,7 @@ fun SettingsPane(
                     onChange { it.copy(taskbarIconDp = v.roundToInt()) }
                 }
                 Choice("icons", listOf("centred", "left"), if (settings.taskbarCentered) 0 else 1) { i -> onChange { it.copy(taskbarCentered = i == 0) } }
+                Toggle("home button first on the bar", settings.taskbarHomeButton) { v -> onChange { it.copy(taskbarHomeButton = v) } }
                 Toggle("show recent apps", settings.taskbarShowRecents) { v -> onChange { it.copy(taskbarShowRecents = v) } }
                 if (settings.taskbarShowRecents) {
                     SliderRow("recent apps shown", "${settings.taskbarRecentCount}", settings.taskbarRecentCount.toFloat(), 1f..8f, steps = 6) { v ->

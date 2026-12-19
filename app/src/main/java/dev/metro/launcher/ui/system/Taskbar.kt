@@ -2,6 +2,8 @@ package dev.metro.launcher.ui.system
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +69,8 @@ fun Taskbar(
     style: TaskbarStyle = TaskbarStyle(),
     onStartLongPress: () -> Unit = {},
     actions: TaskbarAppActions = TaskbarAppActions(),
+    /** Shows Metro's full home screen; null hides the home button. */
+    onHome: (() -> Unit)? = null,
 ) {
     val palette = LocalMetro.current
     val base = palette.chrome
@@ -101,8 +105,23 @@ fun Taskbar(
                 Modifier.horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onHome != null) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .size((style.iconSize + 10).dp)
+                            .clickable(onClick = onHome)
+                            .semantics { contentDescription = "Home" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Filled.Home, null, tint = palette.foreground,
+                            modifier = Modifier.size((style.iconSize * 0.8f).dp),
+                        )
+                    }
+                }
                 pinned.forEachIndexed { i, app ->
-                    TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide, actions, pinnedIndex = i, pinnedCount = pinned.size)
+                    TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide, actions, pinnedIndex = i, pinnedCount = pinned.size, running = recent.any { it.packageName == app.packageName })
                 }
                 val extra = if (style.showRecents) {
                     recent.filter { r -> pinned.none { it.packageName == r.packageName } }.take(style.recentCount)
@@ -110,7 +129,7 @@ fun Taskbar(
                 if (pinned.isNotEmpty() && extra.isNotEmpty()) {
                     Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height((style.iconSize * 0.7f).dp).background(palette.subtle))
                 }
-                extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide, actions) }
+                extra.forEach { app -> TaskbarApp(app, app.packageName == foregroundPackage, style.iconSize, onApp, onAppSideBySide, actions, running = true) }
             }
             }
             Spacer(Modifier.width(6.dp))
@@ -183,6 +202,8 @@ private fun TaskbarApp(
     actions: TaskbarAppActions,
     pinnedIndex: Int = -1,
     pinnedCount: Int = 0,
+    /** Open in the background (among recent apps), so it can be closed from the menu. */
+    running: Boolean = false,
 ) {
     val palette = LocalMetro.current
     val density = LocalDensity.current
@@ -200,7 +221,7 @@ private fun TaskbarApp(
         if (pinned && pinnedIndex < pinnedCount - 1) add("move right" to { actions.onMove(pinnedIndex, pinnedIndex + 1) })
         add("open side by side" to { onAppSideBySide(app) })
         add("app info" to { actions.onAppInfo(app) })
-        if (active) add("close" to { actions.onClose(app) })
+        if (active || running) add("close app" to { actions.onClose(app) })
     }
     Box(
         Modifier

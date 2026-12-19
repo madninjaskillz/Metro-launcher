@@ -229,7 +229,7 @@ class ScreenshotTest {
                         pinned = listOf(phone, messaging, mail, browser, photos),
                         recent = listOf(maps, music, mail, settingsApp),
                         foregroundPackage = mail.packageName,
-                        onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {},
+                        onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {}, onHome = {},
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -255,7 +255,7 @@ class ScreenshotTest {
                         pinned = listOf(phone, messaging, mail, browser, photos),
                         recent = listOf(maps, music),
                         foregroundPackage = mail.packageName,
-                        onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {},
+                        onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {}, onHome = {},
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -289,7 +289,7 @@ class ScreenshotTest {
                             pinned = listOf(phone, messaging, mail, browser, photos),
                             recent = listOf(maps, music),
                             foregroundPackage = mail.packageName,
-                            onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {},
+                            onStart = {}, onApp = {}, onAppSideBySide = {}, onTaskView = {}, onHome = {},
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
