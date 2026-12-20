@@ -90,7 +90,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Generation counter for the tiles' entrance animation; bumped when home comes to the front. */
     val entrance = MutableStateFlow(0)
-    fun playEntrance() { entrance.value++ }
+    fun playEntrance() {
+        AppLauncher.exit.value = null
+        entrance.value++
+    }
 
     fun onHome() {
         appsSlideOpen.value = false
@@ -106,15 +109,37 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             openDrawerKey.value = if (openDrawerKey.value == tile.key) null else tile.key
         } else {
             openDrawerKey.value = null
-            // A tile showing a notification opens that notification, like tapping it in the shade.
-            if (!LiveTileHub.open(getApplication(), tile.key) &&
-                !RecentPhotos.open(getApplication(), tile.key, tile.app?.packageName)
-            ) AppLauncher.launchKey(getApplication(), tile.key)
+            if (tile.widgetId != null) return
+            leaveThen(tile.key) {
+                // A tile showing a notification opens that notification, like tapping it in the shade.
+                if (!LiveTileHub.open(getApplication(), tile.key) &&
+                    !RecentPhotos.open(getApplication(), tile.key, tile.app?.packageName)
+                ) AppLauncher.launchKey(getApplication(), tile.key)
+            }
         }
     }
 
-    fun openChild(tile: TileModel) {
+    fun openChild(tile: TileModel) = leaveThen(tile.key) {
         if (!LiveTileHub.open(getApplication(), tile.key)) AppLauncher.launchKey(getApplication(), tile.key)
+    }
+
+    /**
+     * Opens something from a tile. With the turnstile animation the tiles swing away first, the
+     * tapped one last, and the app opens as they go; the others open at once.
+     */
+    private fun leaveThen(key: String, open: () -> Unit) {
+        AppLauncher.launchingKey = key
+        if (LauncherStore.settings.value.launchAnimation != 0) return open()
+        val token = key to ((AppLauncher.exit.value?.second ?: 0) + 1)
+        AppLauncher.exit.value = token
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(210)
+            AppLauncher.launchingKey = key
+            open()
+            // If nothing opened (or home stayed in front), bring the tiles back.
+            kotlinx.coroutines.delay(900)
+            if (AppLauncher.exit.value == token) AppLauncher.exit.value = null
+        }
     }
 
     /** Puts a start tile into a drawer, making a new drawer in its place when [drawerKey] is null. */
@@ -186,7 +211,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         editingKey.value = null
         if (openDrawerKey.value == drawerKey) openDrawerKey.value = null
     }
-    fun launch(app: AppEntry) = AppLauncher.launchKey(getApplication(), app.key)
+    fun launch(app: AppEntry) {
+        AppLauncher.launchingKey = app.key
+        AppLauncher.launchKey(getApplication(), app.key)
+    }
     fun launchSideBySide(app: AppEntry) = AppLauncher.launchKey(getApplication(), app.key, adjacent = true)
 
     fun startEdit(key: String) {

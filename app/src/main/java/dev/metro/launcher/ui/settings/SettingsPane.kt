@@ -216,6 +216,14 @@ fun SettingsPane(
             Toggle("use apps' own colourful icons", settings.coloredIcons) { v -> onChange { it.copy(coloredIcons = v) } }
             Caption("To change one tile's colour, name or size, press and hold it, then tap the pencil.")
 
+            Section("opening apps")
+            Choice(
+                "animation",
+                listOf("turnstile", "grow from tile", "shrink to start", "system"),
+                settings.launchAnimation,
+            ) { i -> onChange { it.copy(launchAnimation = i) } }
+            Caption("Turnstile: the tiles swing away, the one you tapped last, like the phone this is modelled on.")
+
             Section("live tiles")
             Toggle("flip live tiles", settings.liveTiles) { v -> onChange { it.copy(liveTiles = v) } }
             Toggle("photos tile shows the past week's photos", settings.photoTile) { v ->

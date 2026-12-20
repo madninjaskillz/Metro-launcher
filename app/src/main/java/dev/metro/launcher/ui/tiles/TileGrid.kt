@@ -12,6 +12,11 @@ import androidx.compose.material3.Text
 import dev.metro.launcher.ui.theme.MetroType
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.animation.core.animateFloatAsState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.TransformOrigin
@@ -117,6 +122,7 @@ fun TileGrid(
     val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
     val entrance = LocalTileEntrance.current
+    val exit by dev.metro.launcher.data.AppLauncher.exit.collectAsState()
     // The folder stays drawn while it folds shut, so it can animate closed.
     val wantOpen = if (editingKey == null) openDrawerKey else null
     var shownKey by remember { mutableStateOf(wantOpen) }
@@ -385,6 +391,23 @@ fun TileGrid(
                     val alpha = if (editingKey != null && !isEditing) 0.65f else 1f
                     // Coming home: tiles swing in like a turnstile, column by column, row by row.
                     val enter = remember(tile.key) { Animatable(if (entrance != null) 0f else 1f) }
+                    // Leaving: swing away column by column, the tapped tile last.
+                    var left by remember(tile.key) { mutableStateOf(false) }
+                    LaunchedEffect(exit) {
+                        val e = exit
+                        if (e == null) {
+                            // Nothing opened after all (or we're back): swing the tiles home again.
+                            if (left) {
+                                left = false
+                                enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f))
+                            }
+                            return@LaunchedEffect
+                        }
+                        left = true
+                        val tapped = e.first == tile.key
+                        delay(if (tapped) 120L else (p.x * 18L + p.y * 10L).coerceAtMost(110L))
+                        enter.animateTo(0f, tween(if (tapped) 140 else 120, easing = FastOutLinearInEasing))
+                    }
                     LaunchedEffect(entrance) {
                         if (entrance == null) return@LaunchedEffect enter.snapTo(1f)
                         enter.snapTo(0f)
@@ -408,6 +431,11 @@ fun TileGrid(
                                     transformOrigin = TransformOrigin(0f, 0.5f)
                                     cameraDistance = 12f * this.density
                                 }
+                            }
+                            .onGloballyPositioned { c ->
+                                val r = c.boundsInWindow()
+                                dev.metro.launcher.data.AppLauncher.bounds[tile.key] =
+                                    android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
                             }
                             .semantics { contentDescription = tile.label },
                     ) {

@@ -5,6 +5,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -141,7 +143,13 @@ fun AppList(
 
     val widgetApps by dev.metro.launcher.data.Widgets.providerPackages.collectAsState()
     val appRow: @Composable (AppEntry) -> Unit = { app ->
-        Box {
+        Box(
+            Modifier.onGloballyPositioned { c ->
+                val r = c.boundsInWindow()
+                dev.metro.launcher.data.AppLauncher.bounds[app.key] =
+                    android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+            },
+        ) {
             Row(
                 Modifier
                     .fillMaxWidth()

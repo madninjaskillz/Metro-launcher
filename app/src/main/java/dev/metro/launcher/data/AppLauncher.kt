@@ -17,6 +17,18 @@ object AppLauncher {
      */
     @Volatile var homeTransition: (() -> ActivityOptions)? = null
 
+    /** Where each tile and app-list row is on screen, in window pixels, so an app can open from it. */
+    val bounds = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Rect>()
+
+    /** The tile or row being opened right now, for the launch animation. */
+    @Volatile var launchingKey: String? = null
+
+    /**
+     * Windows Phone style: the tiles swing away like a turnstile before the app opens. Holds the
+     * tapped tile's key (it leaves last) and a counter, or null when nothing is leaving.
+     */
+    val exit = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Int>?>(null)
+
     /** Options for opening an app from the home screen, or null for the system default. */
     fun homeOptions(): ActivityOptions? = runCatching { homeTransition?.invoke() }.getOrNull()
 

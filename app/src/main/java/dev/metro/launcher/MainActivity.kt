@@ -426,15 +426,31 @@ class MainActivity : ComponentActivity() {
         runCatching { WallpaperAccent.start(this) }
         // While home is in front, apps opened from it get the shrink-into-start animation: towards
         // the taskbar's start button at the bottom left when the bar is showing, else bottom centre.
-        AppLauncher.homeTransition = {
+        AppLauncher.homeTransition = transition@{
             val s = LauncherStore.settings.value
-            val bigScreen = resources.configuration.screenWidthDp >= 600
-            val taskbar = s.taskbarEnabled && (bigScreen || s.taskbarOnPhone) && Permissions.hasAccessibility(this)
-            ActivityOptions.makeCustomAnimation(
-                this,
-                R.anim.app_enter_after_home,
-                if (taskbar) R.anim.home_exit_to_start_left else R.anim.home_exit_to_start_center,
-            )
+            val from = AppLauncher.launchingKey?.let { AppLauncher.bounds[it] }
+            AppLauncher.launchingKey = null
+            when (s.launchAnimation) {
+                // Turnstile: the tiles have already swung away; the app fades in over home.
+                0 -> ActivityOptions.makeCustomAnimation(this, R.anim.app_enter_fade, R.anim.home_hold)
+                // Grow out of the tile (or list row) that was tapped.
+                1 -> if (from != null) {
+                    ActivityOptions.makeClipRevealAnimation(window.decorView, from.left, from.top, from.width(), from.height())
+                } else {
+                    val d = window.decorView
+                    ActivityOptions.makeScaleUpAnimation(d, d.width / 2, d.height / 2, 0, 0)
+                }
+                2 -> {
+                    val bigScreen = resources.configuration.screenWidthDp >= 600
+                    val taskbar = s.taskbarEnabled && (bigScreen || s.taskbarOnPhone) && Permissions.hasAccessibility(this)
+                    ActivityOptions.makeCustomAnimation(
+                        this,
+                        R.anim.app_enter_after_home,
+                        if (taskbar) R.anim.home_exit_to_start_left else R.anim.home_exit_to_start_center,
+                    )
+                }
+                else -> ActivityOptions.makeBasic()
+            }
         }
         vm.refreshPermissions()
         lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }

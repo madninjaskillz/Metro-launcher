@@ -98,6 +98,9 @@ Open Sans type. It uses no Microsoft fonts, icons or branding.
 - **Universal search.** Pull down on the tiles to search apps, people (asks for contacts access
   the first time), settings pages and the web at once. Matching is forgiving: "gm" finds Google
   Maps, "wtsp" finds WhatsApp. Enter opens the top result; typing a web address opens it.
+- **Opening apps.** By default the tiles swing away like a turnstile, the one you tapped last,
+  and the app fades in. Settings → start → opening apps also offers grow-from-tile, shrink into
+  start, or the system's own animation.
 - **Drag into drawers.** While dragging a tile, hold it over the middle of a drawer to drop it in,
   or over the middle of another tile for a moment to make a new drawer with both. Near a tile's
   edges it reorders as usual.

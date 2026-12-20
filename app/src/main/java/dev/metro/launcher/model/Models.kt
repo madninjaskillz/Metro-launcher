@@ -213,6 +213,8 @@ data class LauncherSettings(
     val taskbarHomeButton: Boolean = true,
     /** Keep widgets' own card backgrounds instead of showing the tile colour or glass. */
     val widgetOwnBackground: Boolean = false,
+    /** How apps open from home: 0 Windows Phone turnstile, 1 grow from the tile, 2 shrink into start, 3 the system's own. */
+    val launchAnimation: Int = 0,
     val taskbarGlass: Boolean = true,
     val taskbarBlurDp: Int = 24,
     val taskbarOpacity: Float = 0.45f,
