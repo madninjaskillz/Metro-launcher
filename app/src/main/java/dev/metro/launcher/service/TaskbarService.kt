@@ -83,6 +83,16 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     private var homeInFront = true
     private var switcherInFront = false
     private var keyboardOpen = false
+    private var strip: SwipeStrip? = null
+
+    private fun openSwitcher() {
+        collapseBar()
+        closeStartMenu()
+        startActivity(
+            Intent(this, RecentsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -97,6 +107,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         RecentApps.init(this)
         AppCatalog.start(this)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+        strip = SwipeStrip(this) { openSwitcher() }
         addBar()
         scope.launch {
             combine(LauncherStore.settings, AppCatalog.apps) { s, _ -> s }.collect {
@@ -169,6 +180,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val settings = LauncherStore.settings.value
         val show = settings.taskbarEnabled && (settings.taskbarOnPhone || isLargeScreen()) &&
             !homeInFront && !switcherInFront && !keyboardOpen
+        // The swipe-up strip sits where the bar would, so it steps aside while the bar is up.
+        strip?.update(settings.swipeUpSwitcher && !show && !switcherInFront && !keyboardOpen)
         val d = dialog ?: return
         applyBlur()
         if (show && !d.isShowing) {
@@ -288,13 +301,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                                 }
                             },
                         ),
-                        onTaskView = {
-                            collapseBar()
-                            startActivity(
-                                Intent(this@TaskbarService, RecentsActivity::class.java)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-                            )
-                        },
+                        onTaskView = { openSwitcher() },
                         style = TaskbarStyle(
                             glass = settings.taskbarGlass,
                             // Without real blur, a thicker tint keeps text behind the bar from showing through.
@@ -324,6 +331,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 setFaded(true)
                 collapseBar()
             },
+            // Swiping up off the bar opens the task switcher, like the swipe from the bottom edge.
+            onSwipeUp = { if (LauncherStore.settings.value.swipeUpSwitcher) openSwitcher() },
         )
         d.setContentView(view)
         d.setCancelable(false)
@@ -597,6 +606,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             blurListener?.let { getSystemService(WindowManager::class.java).removeCrossWindowBlurEnabledListener(it) }
         }
         closeStartMenu()
+        strip?.detach()
+        strip = null
         runCatching { dialog?.dismiss() }
         dialog = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
@@ -610,10 +621,29 @@ private class OutsideTouchDialog(
     /** Called on each touch-down inside; returning true swallows that whole gesture. */
     private val onInside: () -> Boolean,
     private val onOutside: () -> Unit,
+    private val onSwipeUp: () -> Unit = {},
 ) : ComponentDialog(context) {
     private var swallowing = false
+    private var downX = 0f
+    private var downY = 0f
+    private var swiped = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        val density = context.resources.displayMetrics.density
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = ev.rawX
+                downY = ev.rawY
+                swiped = false
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val dy = downY - ev.rawY
+                if (!swiped && dy > 40 * density && dy > kotlin.math.abs(ev.rawX - downX) * 1.5f) {
+                    swiped = true
+                    onSwipeUp()
+                }
+            }
+        }
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) swallowing = onInside()
         if (swallowing) {
             if (ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {

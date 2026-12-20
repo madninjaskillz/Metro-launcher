@@ -211,6 +211,8 @@ data class LauncherSettings(
     val startMenuFullScreen: Boolean = false,
     /** A home button first on the taskbar, opening Metro's full home screen. */
     val taskbarHomeButton: Boolean = true,
+    /** Swipe up from just above the bottom edge (or off the taskbar) to open the task switcher. */
+    val swipeUpSwitcher: Boolean = true,
     /** Keep widgets' own card backgrounds instead of showing the tile colour or glass. */
     val widgetOwnBackground: Boolean = false,
     /** How apps open from home: 0 Windows Phone turnstile, 1 grow from the tile, 2 shrink into start, 3 the system's own. */

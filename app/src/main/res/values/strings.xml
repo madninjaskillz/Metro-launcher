@@ -2,6 +2,6 @@
     <string name="app_name">Metro</string>
     <string name="live_tiles_service">Metro live tiles</string>
     <string name="taskbar_service">Metro taskbar and task switcher</string>
-    <string name="taskbar_service_description">Shows a taskbar on large screens (such as an unfolded phone) and keeps a list of recently used apps for the Metro task switcher. It only watches which app is in front and whether the keyboard is open; it does not read what is on screen.</string>
+    <string name="taskbar_service_description">Shows a taskbar on large screens (such as an unfolded phone) and keeps a list of recently used apps for the Metro task switcher. It only watches which app is in front and whether the keyboard is open; it does not read what is on screen. It also lets you swipe up from just above the bottom edge to open the task switcher, passing other touches there on to the app.</string>
     <string name="import_label">Import into Metro</string>
 </resources>

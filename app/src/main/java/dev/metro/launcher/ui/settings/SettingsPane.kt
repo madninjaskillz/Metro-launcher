@@ -287,6 +287,15 @@ fun SettingsPane(
 
                     }
                     3 -> {
+            Section("task switcher")
+            Toggle("swipe up from the bottom to open it", settings.swipeUpSwitcher) { v -> onChange { it.copy(swipeUpSwitcher = v) } }
+            Caption(
+                "Android keeps the very bottom edge for its own home gesture, and the swipe-and-hold for recents " +
+                    "only works with the phone's own launcher. So start the swipe just above the edge, around the " +
+                    "bottom of the app. Taps there still reach the app. Needs gesture navigation and the taskbar's " +
+                    "accessibility permission.",
+            )
+
             Section("taskbar")
             Toggle("show the taskbar", settings.taskbarEnabled) { v -> onChange { it.copy(taskbarEnabled = v) } }
             if (settings.taskbarEnabled) {
