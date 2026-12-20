@@ -226,6 +226,9 @@ fun AppGlyph(app: AppEntry?, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/** The folder that is open on start right now, so its tile can show it. */
+val LocalOpenFolder = staticCompositionLocalOf<String?> { null }
+
 /** A drawer's face: small icons of the tiles inside it, in a grid. */
 @Composable
 private fun DrawerFront(tile: TileModel) {
@@ -271,13 +274,21 @@ private fun DrawerFront(tile: TileModel) {
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 36.dp, bottom = 6.dp),
             )
         }
-        if (count > 0) {
-            Text(
-                countText(count),
-                style = MetroType.tileLabel,
-                color = Color.White,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp),
-            )
+        // A small chevron, as on the phone: pointing down while shut, turning up when open.
+        val open = LocalOpenFolder.current == tile.key
+        val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "folderChevron")
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = 7.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (count > 0) {
+                Text(countText(count), style = MetroType.tileLabel, color = Color.White, modifier = Modifier.padding(end = 6.dp))
+            }
+            androidx.compose.foundation.Canvas(Modifier.size(12.dp, 8.dp).graphicsLayer { rotationZ = turn }) {
+                val stroke = 1.6.dp.toPx()
+                drawLine(Color.White, androidx.compose.ui.geometry.Offset(stroke, stroke), androidx.compose.ui.geometry.Offset(size.width / 2, size.height - stroke), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(Color.White, androidx.compose.ui.geometry.Offset(size.width / 2, size.height - stroke), androidx.compose.ui.geometry.Offset(size.width - stroke, stroke), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
         }
     }
 }

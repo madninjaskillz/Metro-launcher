@@ -170,7 +170,7 @@ fun TileGrid(
         val fullDrawerHeight = drawerPacked?.let { dp ->
             val rows = dp.rows.coerceAtLeast(1)
             val innerUnit = (maxWidth - drawerPad * 2 - gap * (columns - 1)) / columns
-            innerUnit * rows + gap * (rows - 1) + drawerPad + drawerHeader + 6.dp
+            innerUnit * rows + gap * (rows - 1) + drawerPad * 2
         } ?: 0.dp
         // The band unfolds, pushing the tiles below it down as it grows.
         val drawerHeight = fullDrawerHeight * reveal
@@ -179,6 +179,7 @@ fun TileGrid(
         val height = (if (packed.rows == 0) 0.dp else unit * packed.rows + gap * (packed.rows - 1)) +
             if (boundaryRow != null) drawerHeight + (gap + notch) * reveal else 0.dp
         val currentShift by rememberUpdatedState(shiftPx)
+        val currentShownKey by rememberUpdatedState(if (wantOpen != null) shownKey else null)
         val currentBoundary by rememberUpdatedState(boundaryRow)
 
         var pressedKey by remember { mutableStateOf<String?>(null) }
@@ -227,6 +228,8 @@ fun TileGrid(
                                 val editing = currentEditing
                                 when {
                                     editing == null && hit != null -> currentTiles.getOrNull(hit)?.let(onOpen)
+                                    // A tap on empty space folds an open folder shut.
+                                    editing == null && hit == null -> currentTiles.firstOrNull { it.key == currentShownKey && it.isDrawer }?.let(onOpen)
                                     editing != null && hitKey == null -> onExitEdit()
                                     editing != null && hitKey != editing -> onStartEdit(hitKey!!)
                                 }
@@ -334,33 +337,7 @@ fun TileGrid(
                         .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(bandColor))
                         .graphicsLayer { alpha = reveal.coerceIn(0f, 1f) },
                 ) {
-                    Column(Modifier.requiredHeight(fullDrawerHeight).fillMaxWidth().padding(horizontal = drawerPad), verticalArrangement = Arrangement.Top) {
-                        Row(Modifier.fillMaxWidth().height(drawerHeader + 6.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                openDrawer.label.lowercase(),
-                                style = MetroType.body.copy(fontSize = 16.sp),
-                                color = Color.White,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${openDrawer.children.orEmpty().size} apps",
-                                style = MetroType.caption,
-                                color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(end = 10.dp),
-                            )
-                            // An obvious way to fold it shut (tapping the folder or back works too).
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.16f))
-                                    .clickable { onOpen(openDrawer) }
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
-                                    .semantics { contentDescription = "Close folder" },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("\u02C4  close", style = MetroType.caption.copy(fontSize = 13.sp), color = Color.White)
-                            }
-                        }
+                    Column(Modifier.requiredHeight(fullDrawerHeight).fillMaxWidth().padding(drawerPad), verticalArrangement = Arrangement.Top) {
                         TileGrid(
                             tiles = openDrawer.children.orEmpty(),
                             columns = columns,
@@ -376,6 +353,7 @@ fun TileGrid(
                     }
                 }
             }
+            androidx.compose.runtime.CompositionLocalProvider(LocalOpenFolder provides (if (wantOpen != null) shownKey else null)) {
             tiles.forEachIndexed { index, tile ->
                 val p = packed.placements.getOrNull(index)
                 if (p != null) key(tile.key) {
@@ -481,6 +459,7 @@ fun TileGrid(
                         }
                     }
                 }
+            }
             }
         }
     }
