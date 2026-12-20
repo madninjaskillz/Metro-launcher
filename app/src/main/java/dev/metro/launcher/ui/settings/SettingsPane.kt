@@ -250,6 +250,8 @@ fun SettingsPane(
             Section("widgets")
             Caption("Put any app's Android widget on start as a tile. You can also press and hold an app in the list and pick \"add widget\".")
             Chip("add a widget", selected = true, onClick = onAddWidget)
+            Toggle("keep widgets' own backgrounds", settings.widgetOwnBackground) { v -> onChange { it.copy(widgetOwnBackground = v) } }
+            Caption("Off: widgets sit on the tile colour or glass, and on Android 12+ take their colours from your accent.")
             if (settings.liveTiles) {
                 Choice("flip speed", listOf("slow", "normal", "fast"), settings.flipSpeed) { i -> onChange { it.copy(flipSpeed = i) } }
             }

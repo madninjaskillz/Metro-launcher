@@ -172,7 +172,9 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
     }
 
     val tilt = LocalTilt.current
-    val base = tile.color ?: tileColorFor(tile.app, look.colorsFromIcons, palette.accent)
+    val tileBase = tile.color ?: tileColorFor(tile.app, look.colorsFromIcons, palette.accent)
+    // A folder is a deeper shade, so the coloured mini tiles inside it stand out.
+    val base = if (tile.isDrawer) androidx.compose.ui.graphics.lerp(tileBase, Color.Black, 0.55f) else tileBase
     val background = palette.tileColor(base)
     val shape = if (look.tileCorner > 0.dp) RoundedCornerShape(look.tileCorner) else RectangleShape
     Box(
@@ -230,17 +232,30 @@ private fun DrawerFront(tile: TileModel) {
     val count = tile.live?.count ?: 0
     val children = tile.children.orEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Roughly 1.5 mini icons per grid unit, at least a 2x2 grid.
+        // Mini tiles in each app's own colour, like a phone's live folder: a 2x2 grid on a
+        // medium folder, more on bigger ones.
+        val look = LocalLook.current
+        val palette = LocalMetro.current
         val cols = (tile.size.w * 3 / 2).coerceAtLeast(2)
         val rows = (tile.size.h * 3 / 2).coerceAtLeast(2) - if (tile.size.h >= 2) 1 else 0
-        val labelSpace = if (tile.size.isSmall || !LocalLook.current.showTileLabels) 0.dp else 24.dp
-        val cell = minOf((maxWidth - 12.dp) / cols, (maxHeight - labelSpace - 12.dp) / rows)
-        Column(Modifier.padding(6.dp)) {
+        val labelSpace = if (tile.size.isSmall || !look.showTileLabels) 0.dp else 24.dp
+        val pad = if (tile.size.isSmall) 4.dp else 8.dp
+        val gap = 3.dp
+        val cell = minOf((maxWidth - pad * 2 - gap * (cols - 1)) / cols, (maxHeight - labelSpace - pad * 2 - gap * (rows - 1)) / rows)
+        val corner = minOf(look.tileCorner / 2, 6.dp)
+        Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(gap)) {
             children.take(cols * rows).chunked(cols).forEach { row ->
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { child ->
-                        Box(Modifier.size(cell), contentAlignment = Alignment.Center) {
-                            AppGlyph(child.app, cell * 0.62f)
+                        val c = child.color ?: tileColorFor(child.app, look.colorsFromIcons, palette.accent)
+                        Box(
+                            Modifier
+                                .size(cell)
+                                .clip(if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape)
+                                .background(if (look.glass) c.copy(alpha = 0.55f) else palette.tileColor(c)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppGlyph(child.app, cell * 0.58f)
                         }
                     }
                 }
@@ -371,7 +386,7 @@ private fun countText(count: Int) = if (count > 99) "99+" else count.toString()
  * it), a tint of the tile's colour, and a faint sheen from the top.
  */
 @Composable
-private fun Modifier.glass(color: Color, tint: Float): Modifier {
+internal fun Modifier.glass(color: Color, tint: Float): Modifier {
     val backdrop by GlassBackdrop.image.collectAsState()
     val look = LocalLook.current
     // One shader per tile, rebuilt only when the backdrop picture changes.

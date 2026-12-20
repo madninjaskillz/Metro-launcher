@@ -211,6 +211,8 @@ data class LauncherSettings(
     val startMenuFullScreen: Boolean = false,
     /** A home button first on the taskbar, opening Metro's full home screen. */
     val taskbarHomeButton: Boolean = true,
+    /** Keep widgets' own card backgrounds instead of showing the tile colour or glass. */
+    val widgetOwnBackground: Boolean = false,
     val taskbarGlass: Boolean = true,
     val taskbarBlurDp: Int = 24,
     val taskbarOpacity: Float = 0.45f,

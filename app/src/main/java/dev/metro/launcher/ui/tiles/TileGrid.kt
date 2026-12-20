@@ -1,5 +1,17 @@
 package dev.metro.launcher.ui.tiles
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.Text
+import dev.metro.launcher.ui.theme.MetroType
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.animateFloatAsState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.TransformOrigin
@@ -105,7 +117,17 @@ fun TileGrid(
     val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
     val entrance = LocalTileEntrance.current
-    val openDrawerIndex = if (editingKey == null) tiles.indexOfFirst { it.key == openDrawerKey && it.isDrawer } else -1
+    // The folder stays drawn while it folds shut, so it can animate closed.
+    val wantOpen = if (editingKey == null) openDrawerKey else null
+    var shownKey by remember { mutableStateOf(wantOpen) }
+    if (wantOpen != null && shownKey != wantOpen) shownKey = wantOpen
+    val reveal by animateFloatAsState(
+        targetValue = if (wantOpen != null && wantOpen == shownKey) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "folderReveal",
+        finishedListener = { if (it == 0f) shownKey = null },
+    )
+    val openDrawerIndex = tiles.indexOfFirst { it.key == shownKey && it.isDrawer }
     val openDrawer = tiles.getOrNull(openDrawerIndex)
     val drawerPacked = remember(openDrawer?.children?.map { it.size }, columns) {
         openDrawer?.children?.let { kids -> packTiles(kids.map { it.size }, columns) }
@@ -135,15 +157,19 @@ fun TileGrid(
         val unitPx = with(density) { unit.toPx() }
         val gapPx = with(density) { gap.toPx() }
         val stepPx = unitPx + gapPx
-        val drawerPad = 10.dp
-        val drawerHeight = drawerPacked?.let { dp ->
+        val drawerPad = 12.dp
+        val drawerHeader = 30.dp
+        val fullDrawerHeight = drawerPacked?.let { dp ->
             val rows = dp.rows.coerceAtLeast(1)
             val innerUnit = (maxWidth - drawerPad * 2 - gap * (columns - 1)) / columns
-            innerUnit * rows + gap * (rows - 1) + drawerPad * 2
+            innerUnit * rows + gap * (rows - 1) + drawerPad + drawerHeader + 6.dp
         } ?: 0.dp
-        val shiftPx = if (boundaryRow != null) with(density) { (drawerHeight + gap).toPx() } else 0f
+        // The band unfolds, pushing the tiles below it down as it grows.
+        val drawerHeight = fullDrawerHeight * reveal
+        val notch = 9.dp
+        val shiftPx = if (boundaryRow != null) with(density) { (drawerHeight + (gap + notch) * reveal).toPx() } else 0f
         val height = (if (packed.rows == 0) 0.dp else unit * packed.rows + gap * (packed.rows - 1)) +
-            if (boundaryRow != null) drawerHeight + gap else 0.dp
+            if (boundaryRow != null) drawerHeight + (gap + notch) * reveal else 0.dp
         val currentShift by rememberUpdatedState(shiftPx)
         val currentBoundary by rememberUpdatedState(boundaryRow)
 
@@ -269,26 +295,67 @@ fun TileGrid(
                 },
         ) {
             if (openDrawer != null && boundaryRow != null) {
+                // Like a phone's live folder: a band opens under the folder's row, with a notch
+                // pointing back at the folder, its name, and its tiles at full size.
+                val look = LocalLook.current
+                val base = openDrawer.color ?: palette.accent
+                val folderPlace = packed.placements.getOrNull(openDrawerIndex)
+                val notchX = folderPlace?.let { (it.x + it.w / 2f) * stepPx - gapPx / 2 } ?: 0f
+                val bandTop = boundaryRow * stepPx - gapPx + with(density) { (gap + notch).toPx() } * reveal
+                val bandColor = if (look.glass) Color.Black.copy(alpha = 0.38f) else lerp(palette.background, palette.tileColor(base), 0.32f)
+                Canvas(
+                    Modifier
+                        .offset { IntOffset(0, (bandTop - with(density) { notch.toPx() } * reveal).roundToInt()) }
+                        .fillMaxWidth()
+                        .height(notch * reveal),
+                ) {
+                    val w = notch.toPx() * 1.4f
+                    drawPath(
+                        Path().apply {
+                            moveTo(notchX, 0f)
+                            lineTo(notchX + w, size.height)
+                            lineTo(notchX - w, size.height)
+                            close()
+                        },
+                        bandColor,
+                    )
+                }
                 Box(
                     Modifier
-                        .offset { IntOffset(0, (boundaryRow * stepPx).roundToInt()) }
+                        .offset { IntOffset(0, bandTop.roundToInt()) }
                         .fillMaxWidth()
                         .height(drawerHeight)
-                        .background(palette.tileColor(openDrawer.color ?: palette.accent).copy(alpha = 0.25f))
-                        .padding(drawerPad),
+                        .clipToBounds()
+                        .background(bandColor)
+                        .graphicsLayer { alpha = reveal.coerceIn(0f, 1f) },
                 ) {
-                    TileGrid(
-                        tiles = openDrawer.children.orEmpty(),
-                        columns = columns,
-                        editingKey = null,
-                        onOpen = onOpenChild,
-                        onStartEdit = {},
-                        onExitEdit = {},
-                        onMove = { _, _ -> },
-                        onResize = {},
-                        onUnpin = {},
-                        gap = gap,
-                    )
+                    Column(Modifier.requiredHeight(fullDrawerHeight).fillMaxWidth().padding(horizontal = drawerPad), verticalArrangement = Arrangement.Top) {
+                        Row(Modifier.fillMaxWidth().height(drawerHeader + 6.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                openDrawer.label.lowercase(),
+                                style = MetroType.body.copy(fontSize = 16.sp),
+                                color = palette.foreground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${openDrawer.children.orEmpty().size} apps",
+                                style = MetroType.caption,
+                                color = palette.subtle,
+                            )
+                        }
+                        TileGrid(
+                            tiles = openDrawer.children.orEmpty(),
+                            columns = columns,
+                            editingKey = null,
+                            onOpen = onOpenChild,
+                            onStartEdit = {},
+                            onExitEdit = {},
+                            onMove = { _, _ -> },
+                            onResize = {},
+                            onUnpin = {},
+                            gap = gap,
+                        )
+                    }
                 }
             }
             tiles.forEachIndexed { index, tile ->

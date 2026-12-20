@@ -98,6 +98,7 @@ data class MetroLook(
     val peopleTile: Boolean = true,
     val weatherTile: Boolean = true,
     val fahrenheit: Boolean = false,
+    val widgetOwnBackground: Boolean = false,
 )
 
 val LocalLook = staticCompositionLocalOf { MetroLook() }
@@ -123,6 +124,7 @@ fun lookFrom(s: LauncherSettings) = MetroLook(
     calendarTile = s.calendarTile,
     peopleTile = s.peopleTile,
     weatherTile = s.weatherTile,
+    widgetOwnBackground = s.widgetOwnBackground,
     fahrenheit = when (s.weatherUnits) {
         1 -> false
         2 -> true

@@ -166,6 +166,7 @@ object LauncherStore {
         put("startMenuShowsList", s.startMenuShowsList)
         put("startMenuFullScreen", s.startMenuFullScreen)
         put("taskbarHomeButton", s.taskbarHomeButton)
+        put("widgetOwnBackground", s.widgetOwnBackground)
         put("taskbarGlass", s.taskbarGlass)
         put("taskbarBlurDp", s.taskbarBlurDp)
         put("taskbarOpacity", s.taskbarOpacity.toDouble())
@@ -229,6 +230,7 @@ object LauncherStore {
             startMenuShowsList = o.optBoolean("startMenuShowsList", d.startMenuShowsList),
             startMenuFullScreen = o.optBoolean("startMenuFullScreen", d.startMenuFullScreen),
             taskbarHomeButton = o.optBoolean("taskbarHomeButton", d.taskbarHomeButton),
+            widgetOwnBackground = o.optBoolean("widgetOwnBackground", d.widgetOwnBackground),
             taskbarGlass = o.optBoolean("taskbarGlass", d.taskbarGlass),
             taskbarBlurDp = o.optInt("taskbarBlurDp", d.taskbarBlurDp),
             taskbarOpacity = f("taskbarOpacity", d.taskbarOpacity),
