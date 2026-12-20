@@ -202,6 +202,9 @@ fun LauncherScreen(
     val bars = WindowInsets.systemBars.asPaddingValues()
 
     BackHandler(enabled = ui.editingKey != null) { callbacks.onExitEdit() }
+    // Back folds an open folder shut.
+    val openFolder = ui.tiles.firstOrNull { it.key == ui.openDrawerKey && it.isDrawer }
+    BackHandler(enabled = ui.editingKey == null && openFolder != null) { openFolder?.let(callbacks.onOpenTile) }
     val tileColors = remember(ui.tiles) {
         ui.tiles.flatMap { listOf(it) + it.children.orEmpty() }.mapNotNull { t -> t.color?.let { t.key to it } }.toMap()
     }

@@ -17,6 +17,8 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.animateFloatAsState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.TransformOrigin
@@ -304,27 +306,24 @@ fun TileGrid(
                 // Like a phone's live folder: a band opens under the folder's row, with a notch
                 // pointing back at the folder, its name, and its tiles at full size.
                 val look = LocalLook.current
-                val base = openDrawer.color ?: palette.accent
+                // The band is made of the folder itself: the same deep shade (or glass) as the
+                // folder tile, joined to it by a notch of that colour.
+                val base = lerp(openDrawer.color ?: palette.accent, Color.Black, 0.55f)
+                val bandColor = if (look.glass) base.copy(alpha = (0.45f + look.glassTint * 0.5f).coerceAtMost(0.95f)) else palette.tileColor(base)
                 val folderPlace = packed.placements.getOrNull(openDrawerIndex)
-                val notchX = folderPlace?.let { (it.x + it.w / 2f) * stepPx - gapPx / 2 } ?: 0f
                 val bandTop = boundaryRow * stepPx - gapPx + with(density) { (gap + notch).toPx() } * reveal
-                val bandColor = if (look.glass) Color.Black.copy(alpha = 0.38f) else lerp(palette.background, palette.tileColor(base), 0.32f)
+                // A bridge the width of the folder fills the gap under it, so the folder and its
+                // band read as one piece, like a tab.
+                val folderLeft = folderPlace?.let { it.x * stepPx } ?: 0f
+                val folderRight = folderPlace?.let { (it.x + it.w) * stepPx - gapPx } ?: 0f
+                val folderBottom = boundaryRow * stepPx - gapPx
                 Canvas(
                     Modifier
-                        .offset { IntOffset(0, (bandTop - with(density) { notch.toPx() } * reveal).roundToInt()) }
+                        .offset { IntOffset(0, folderBottom.roundToInt()) }
                         .fillMaxWidth()
-                        .height(notch * reveal),
+                        .height((gap + notch) * reveal + 1.dp),
                 ) {
-                    val w = notch.toPx() * 1.4f
-                    drawPath(
-                        Path().apply {
-                            moveTo(notchX, 0f)
-                            lineTo(notchX + w, size.height)
-                            lineTo(notchX - w, size.height)
-                            close()
-                        },
-                        bandColor,
-                    )
+                    drawRect(bandColor, Offset(folderLeft, 0f), androidx.compose.ui.geometry.Size(folderRight - folderLeft, size.height))
                 }
                 Box(
                     Modifier
@@ -332,7 +331,7 @@ fun TileGrid(
                         .fillMaxWidth()
                         .height(drawerHeight)
                         .clipToBounds()
-                        .background(bandColor)
+                        .then(if (look.glass) Modifier.glass(base, look.glassTint) else Modifier.background(bandColor))
                         .graphicsLayer { alpha = reveal.coerceIn(0f, 1f) },
                 ) {
                     Column(Modifier.requiredHeight(fullDrawerHeight).fillMaxWidth().padding(horizontal = drawerPad), verticalArrangement = Arrangement.Top) {
@@ -340,14 +339,27 @@ fun TileGrid(
                             Text(
                                 openDrawer.label.lowercase(),
                                 style = MetroType.body.copy(fontSize = 16.sp),
-                                color = palette.foreground,
+                                color = Color.White,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
                                 "${openDrawer.children.orEmpty().size} apps",
                                 style = MetroType.caption,
-                                color = palette.subtle,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(end = 10.dp),
                             )
+                            // An obvious way to fold it shut (tapping the folder or back works too).
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .clickable { onOpen(openDrawer) }
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    .semantics { contentDescription = "Close folder" },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("\u02C4  close", style = MetroType.caption.copy(fontSize = 13.sp), color = Color.White)
+                            }
                         }
                         TileGrid(
                             tiles = openDrawer.children.orEmpty(),
