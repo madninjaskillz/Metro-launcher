@@ -32,7 +32,7 @@ class TiltSensor(private val context: Context) : SensorEventListener {
 
     fun start() {
         val sensor = sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-        sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
     }
 
     fun stop() {
@@ -52,12 +52,18 @@ class TiltSensor(private val context: Context) : SensorEventListener {
         if (bx.isNaN()) {
             bx = x; by = y; fx = x; fy = y
         }
-        fx += (x - fx) * 0.15f
-        fy += (y - fy) * 0.15f
-        bx += (x - bx) * 0.004f
-        by += (y - by) * 0.004f
+        // Readings come about 16 times a second (the UI rate, not the game rate, to save battery),
+        // so the filters are tuned to feel the same as at the faster rate.
+        fx += (x - fx) * 0.4f
+        fy += (y - fy) * 0.4f
+        bx += (x - bx) * 0.012f
+        by += (y - by) * 0.012f
         // About 18 degrees of tilt takes the glow all the way to a corner.
-        tilt.value = Offset(((bx - fx) / 3f).coerceIn(-1f, 1f), ((fy - by) / 3f).coerceIn(-1f, 1f))
+        val next = Offset(((bx - fx) / 3f).coerceIn(-1f, 1f), ((fy - by) / 3f).coerceIn(-1f, 1f))
+        // A phone lying still shouldn't redraw every tile for changes nobody can see.
+        val last = tilt.value
+        if (kotlin.math.abs(next.x - last.x) < 0.004f && kotlin.math.abs(next.y - last.y) < 0.004f) return
+        tilt.value = next
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

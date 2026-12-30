@@ -98,6 +98,18 @@ private suspend fun AwaitPointerEventScope.awaitTapOrCancel(id: PointerId, start
  */
 val LocalTileEntrance = staticCompositionLocalOf<Int?> { null }
 
+/**
+ * Lets a dragged tile scroll the start screen when it's held near the top or bottom edge.
+ * [viewport] is the visible part of the scrolling list, in window coordinates.
+ */
+class TileAutoScroll(
+    val viewport: () -> androidx.compose.ui.geometry.Rect?,
+    /** Scrolls by [dy] px (positive moves further down the list) and returns how far it went. */
+    val scrollBy: (Float) -> Float,
+)
+
+val LocalTileAutoScroll = staticCompositionLocalOf<TileAutoScroll?> { null }
+
 @Composable
 fun TileGrid(
     tiles: List<TileModel>,
@@ -119,9 +131,24 @@ fun TileGrid(
     onSetSize: (String, TileSize) -> Unit = { _, _ -> },
     /** Drop a tile onto another: into it if it's a drawer, else both into a new drawer. */
     onGroup: (dragged: String, target: String) -> Unit = { _, _ -> },
+    /** Press and hold a tile inside the open folder: takes it out onto start, after the folder. */
+    onLiftOut: (drawerKey: String, childKey: String) -> Unit = { _, _ -> },
 ) {
     val palette = LocalMetro.current
     val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
+    // While a tile is dragged the new order is only previewed here; it's saved once, on release,
+    // so the grid doesn't fight the saved list (or write it to disk) on every step.
+    val allTiles = tiles
+    var previewOrder by remember { mutableStateOf<List<String>?>(null) }
+    @Suppress("NAME_SHADOWING")
+    val tiles = previewOrder?.let { order ->
+        val byKey = allTiles.associateBy { it.key }
+        val inOrder = order.mapNotNull { byKey[it] }
+        // Anything added or removed meanwhile: fall back to the real list.
+        if (inOrder.size == allTiles.size) inOrder else allTiles
+    } ?: allTiles
+    val savedOrder = allTiles.map { it.key }
+    LaunchedEffect(savedOrder) { if (previewOrder == savedOrder) previewOrder = null }
     val packed = remember(tiles.map { it.size }, columns) { packTiles(tiles.map { it.size }, columns) }
     val entrance = LocalTileEntrance.current
     val exit by dev.metro.launcher.data.AppLauncher.exit.collectAsState()
@@ -189,6 +216,10 @@ fun TileGrid(
         var dropTargetKey by remember { mutableStateOf<String?>(null) }
 
         val currentTiles by rememberUpdatedState(tiles)
+        val currentAllTiles by rememberUpdatedState(allTiles)
+        val autoScroll = LocalTileAutoScroll.current
+        val currentAutoScroll by rememberUpdatedState(autoScroll)
+        var gridTopInWindow by remember { mutableStateOf(0f) }
         val currentPacked by rememberUpdatedState(packed)
         val currentEditing by rememberUpdatedState(editingKey)
         val currentStep by rememberUpdatedState(stepPx)
@@ -213,6 +244,7 @@ fun TileGrid(
             Modifier
                 .fillMaxWidth()
                 .height(height)
+                .onGloballyPositioned { gridTopInWindow = it.boundsInWindow().top }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -249,17 +281,41 @@ fun TileGrid(
                                 var position = down.position
                                 var hoverKey: String? = null
                                 var hoverSince = 0L
+                                // Reordering waits for the finger to settle on a spot for a moment,
+                                // so tiles don't shuffle about as it passes over them.
+                                var moveTarget: Int? = null
+                                var moveSince = 0L
+                                var lastMovedOver: String? = null
                                 dropTargetKey = null
+                                previewOrder = currentTiles.map { it.key }
+                                val edge = 72.dp.toPx()
+                                val maxSpeed = 22.dp.toPx()
                                 while (true) {
-                                    // Wake every 80ms even with the finger still, so a hover can turn into a drop.
-                                    val event = withTimeoutOrNull(80) { awaitPointerEvent() }
+                                    // Wake every frame or so even with the finger still, so a hover can
+                                    // turn into a move or a drop, and the edge can keep scrolling.
+                                    val event = withTimeoutOrNull(16) { awaitPointerEvent() }
                                     if (event != null) {
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                         if (!change.pressed) break
                                         change.consume()
                                         position = change.position
-                                        dragTopLeft = position - grab
                                     }
+                                    // Near the top or bottom of the screen: scroll, faster the closer it is.
+                                    currentAutoScroll?.let { auto ->
+                                        val view = auto.viewport() ?: return@let
+                                        val y = gridTopInWindow + position.y
+                                        val speed = when {
+                                            y > view.bottom - edge -> ((y - (view.bottom - edge)) / edge).coerceIn(0f, 1f) * maxSpeed
+                                            y < view.top + edge -> -((view.top + edge - y) / edge).coerceIn(0f, 1f) * maxSpeed
+                                            else -> 0f
+                                        }
+                                        if (speed != 0f) {
+                                            val moved = auto.scrollBy(speed)
+                                            // The grid slid under the finger: the finger is now further along it.
+                                            position += Offset(0f, moved)
+                                        }
+                                    }
+                                    dragTopLeft = position - grab
                                     val from = currentTiles.indexOfFirst { it.key == hitKey }
                                     val target = hitTest(position)
                                     val targetTile = target?.let { currentTiles.getOrNull(it) }
@@ -272,9 +328,9 @@ fun TileGrid(
                                             val fy = (position.y - a.y) / (b.y - a.y)
                                             fx in 0.22f..0.78f && fy in 0.22f..0.78f
                                         } == true
+                                    val now = System.currentTimeMillis()
                                     if (canGroup && inMiddle) {
                                         val key = targetTile!!.key
-                                        val now = System.currentTimeMillis()
                                         if (hoverKey != key) {
                                             hoverKey = key
                                             hoverSince = now
@@ -284,21 +340,50 @@ fun TileGrid(
                                             dropTargetKey = key
                                             haptics.tick()
                                         }
+                                        moveTarget = null
                                         continue
                                     }
                                     hoverKey = null
                                     dropTargetKey = null
-                                    if (event != null && from >= 0 && target != null && target != from) {
-                                        onMove(from, target)
+                                    if (target == null || target == from) {
+                                        moveTarget = null
+                                        // Back over its own slot: the tile it last swapped with may be swapped again.
+                                        if (target == from) lastMovedOver = null
+                                        continue
+                                    }
+                                    if (moveTarget != target) {
+                                        moveTarget = target
+                                        moveSince = now
+                                    }
+                                    // A short settle, and never straight back over the tile just moved past,
+                                    // which would make two tiles of different sizes swap back and forth.
+                                    if (from >= 0 && now - moveSince > 110 && targetTile?.key != lastMovedOver) {
+                                        val order = currentTiles.map { it.key }.toMutableList()
+                                        order.add(target, order.removeAt(from))
+                                        previewOrder = order
+                                        lastMovedOver = targetTile?.key
+                                        moveTarget = null
                                         haptics.tick()
                                     }
                                 }
                                 val drop = dropTargetKey
                                 dropTargetKey = null
                                 draggingKey = null
+                                val finalOrder = previewOrder
                                 if (drop != null) {
+                                    previewOrder = null
                                     haptics.press()
                                     onGroup(hitKey, drop)
+                                } else if (finalOrder != null) {
+                                    // Every step moved only the dragged tile, so one move saves it all.
+                                    val originalFrom = currentAllTiles.indexOfFirst { it.key == hitKey }
+                                    val to = finalOrder.indexOf(hitKey)
+                                    if (originalFrom >= 0 && to >= 0 && originalFrom != to) {
+                                        // The preview stays up until the saved list catches up, so nothing jumps back.
+                                        onMove(originalFrom, to)
+                                    } else {
+                                        previewOrder = null
+                                    }
                                 }
                             }
                         }
@@ -343,7 +428,7 @@ fun TileGrid(
                             columns = columns,
                             editingKey = null,
                             onOpen = onOpenChild,
-                            onStartEdit = {},
+                            onStartEdit = { child -> onLiftOut(openDrawer.key, child) },
                             onExitEdit = {},
                             onMove = { _, _ -> },
                             onResize = {},
@@ -351,6 +436,26 @@ fun TileGrid(
                             gap = gap,
                         )
                     }
+                }
+            }
+            // Where the dragged tile will land: a faint outline in its slot.
+            draggingKey?.let { dk ->
+                val i = tiles.indexOfFirst { it.key == dk }
+                val p = packed.placements.getOrNull(i)
+                if (p != null && dropTargetKey == null) {
+                    val shifted = boundaryRow != null && p.y >= boundaryRow
+                    val slot by animateIntOffsetAsState(
+                        IntOffset((p.x * stepPx).roundToInt(), (p.y * stepPx + if (shifted) shiftPx else 0f).roundToInt()),
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "landingSlot",
+                    )
+                    Box(
+                        Modifier
+                            .offset { slot }
+                            .size(unit * p.w + gap * (p.w - 1), unit * p.h + gap * (p.h - 1))
+                            .background(palette.foreground.copy(alpha = 0.08f))
+                            .border(2.dp, palette.foreground.copy(alpha = 0.45f)),
+                    )
                 }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalOpenFolder provides (if (wantOpen != null) shownKey else null)) {

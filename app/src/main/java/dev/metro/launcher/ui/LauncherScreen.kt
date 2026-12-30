@@ -70,6 +70,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -635,9 +637,16 @@ fun StartScreen(
     val palette = LocalMetro.current
     val tilt = dev.metro.launcher.ui.motion.LocalTilt.current
     val parallax = dev.metro.launcher.ui.theme.LocalLook.current.parallax
+    // A tile dragged near the top or bottom edge scrolls the list.
+    var viewport by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val autoScroll = remember(scroll) {
+        dev.metro.launcher.ui.tiles.TileAutoScroll(viewport = { viewport }, scrollBy = { scroll.dispatchRawDelta(it) })
+    }
+    CompositionLocalProvider(dev.metro.launcher.ui.tiles.LocalTileAutoScroll provides autoScroll) {
     Column(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { viewport = it.boundsInWindow() }
             // Parallax: the tiles drift a few dp with the tilt while the wallpaper drifts the other way.
             .graphicsLayer {
                 if (parallax && tilt != null) {
@@ -694,6 +703,10 @@ fun StartScreen(
             onOpenChild = callbacks.onOpenChild,
             onSetSize = callbacks.onTileSize,
             onGroup = callbacks.onGroupTiles,
+            onLiftOut = { drawer, child ->
+                callbacks.onRemoveFromDrawer(drawer, child)
+                callbacks.onStartEdit(child)
+            },
         ) }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val available = maxWidth.value
@@ -720,6 +733,7 @@ fun StartScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
     }
 }
 

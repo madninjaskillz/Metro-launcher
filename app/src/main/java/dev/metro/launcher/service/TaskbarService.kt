@@ -122,12 +122,16 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowInFront(event)
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
-                keyboardOpen = try {
+                val open = try {
                     windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
                 } catch (e: RuntimeException) {
                     false
                 }
-                updateVisibility()
+                // Most window changes don't touch the keyboard; only act when it opens or closes.
+                if (open != keyboardOpen) {
+                    keyboardOpen = open
+                    updateVisibility()
+                }
             }
         }
     }
@@ -141,11 +145,14 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             RecentApps.foreground.value = null
         } else {
             // Only full activities count; dialogs, toasts and the system UI shade don't change the front app.
-            val isActivity = try {
-                packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
-                true
-            } catch (e: Exception) {
-                false
+            // Window changes come thick and fast, so each answer from the package manager is kept.
+            val isActivity = activityCache.getOrPut("$pkg/$cls") {
+                try {
+                    packageManager.getActivityInfo(ComponentName(pkg, cls), 0)
+                    true
+                } catch (e: Exception) {
+                    false
+                }
             }
             if (!isActivity) return
             homeInFront = isLauncher(pkg)
@@ -158,9 +165,22 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         updateVisibility()
     }
 
+    private val activityCache = HashMap<String, Boolean>()
+    private var homePackages: Set<String>? = null
+    private var homePackagesAt = 0L
+
     private fun isLauncher(pkg: String): Boolean {
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return packageManager.queryIntentActivities(home, 0).any { it.activityInfo.packageName == pkg }
+        val now = android.os.SystemClock.elapsedRealtime()
+        val known = homePackages?.takeIf { now - homePackagesAt < 60_000 } ?: run {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet().also {
+                homePackages = it
+                homePackagesAt = now
+                // Apps may have been installed or removed: forget old activity answers too.
+                activityCache.clear()
+            }
+        }
+        return pkg in known
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -194,12 +214,17 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     }
 
     /** Real background blur behind the bar (Android 12+, when the phone has window blur on). */
+    private var appliedBlur = -1
+
     private fun applyBlur() {
         val window = dialog?.window ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val s = LauncherStore.settings.value
         // No blur while faded, or the blurred patch would still hide what's underneath.
         val px = if (s.taskbarGlass && blurAvailable.value && !faded.value) (s.taskbarBlurDp * resources.displayMetrics.density).toInt() else 0
+        // Setting it re-lays out the window, so only when it actually changes.
+        if (px == appliedBlur) return
+        appliedBlur = px
         window.setBackgroundBlurRadius(px)
     }
 

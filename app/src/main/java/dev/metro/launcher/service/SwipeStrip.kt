@@ -50,11 +50,18 @@ class SwipeStrip(
         params = null
     }
 
+    private var navCheckedAt = 0L
+    private var gestures = false
+
     private fun gestureNavigation(): Boolean {
+        // Asked often, so the answer is kept for a few seconds.
+        val now = SystemClock.elapsedRealtime()
+        if (now - navCheckedAt < 5_000 && navCheckedAt != 0L) return gestures
+        navCheckedAt = now
         // 2 = gesture navigation (Settings.Secure.NAVIGATION_MODE, hidden from the SDK).
         val mode = runCatching { Settings.Secure.getInt(service.contentResolver, "navigation_mode") }.getOrNull()
-        if (mode != null) return mode == 2
-        return bottomGestureInset() > 0
+        gestures = if (mode != null) mode == 2 else bottomGestureInset() > 0
+        return gestures
     }
 
     private fun bottomGestureInset(): Int =

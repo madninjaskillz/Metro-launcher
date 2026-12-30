@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -157,6 +158,8 @@ class MainActivity : ComponentActivity() {
             MetroTheme(ui.settings) {
                 val entrance by vm.entrance.collectAsStateWithLifecycle()
                 val wantsTilt = ui.settings.tiltGlow || ui.settings.parallax
+                val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+                val homeVisible = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                 LaunchedEffect(wantsTilt) { if (wantsTilt) tiltSensor.start() else tiltSensor.stop() }
                 // Parallax: nudge the wallpaper against the tilt. It only moves if the wallpaper is
                 // wider or taller than the screen; the tiles' counter-drift gives depth either way.
@@ -175,7 +178,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(
-                    LocalTileAnimations provides ui.settings.liveTiles,
+                    // Tiles only flip while home is on screen; behind an app, or with the screen off, they rest.
+                    LocalTileAnimations provides (ui.settings.liveTiles && homeVisible),
                     LocalTileEntrance provides entrance,
                     LocalTilt provides if (wantsTilt) tiltSensor.tilt else null,
                 ) {
@@ -453,16 +457,28 @@ class MainActivity : ComponentActivity() {
             }
         }
         vm.refreshPermissions()
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { RecentPhotos.refresh(this@MainActivity) } }
-        refreshLiveSources()
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { Widgets.refresh(this@MainActivity) } }
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { IconPacks.refreshInstalled(this@MainActivity) } }
+        // Coming home happens all the time, so the slower look-ups (photos, calendar, installed
+        // widgets and icon packs, usage history) run at most every few minutes, off the main thread.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSlowRefresh > SLOW_REFRESH_MS || lastSlowRefresh == 0L) {
+            lastSlowRefresh = now
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { RecentPhotos.refresh(this@MainActivity) }
+                runCatching { Widgets.refresh(this@MainActivity) }
+                runCatching { IconPacks.refreshInstalled(this@MainActivity) }
+                runCatching { RecentApps.seedFromUsageStats(this@MainActivity) }
+            }
+            refreshLiveSources()
+        } else {
+            runCatching { NowPlaying.start(this) }
+        }
         // The wallpaper may have been changed elsewhere; drop the glass copy if so.
         if (LauncherStore.settings.value.tileGlass) {
             lifecycleScope.launch(Dispatchers.IO) { runCatching { GlassBackdrop.refresh(this@MainActivity, LauncherStore.settings.value.glassFrost) } }
         }
-        lifecycleScope.launch { RecentApps.seedFromUsageStats(this@MainActivity) }
     }
+
+    private var lastSlowRefresh = 0L
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -482,5 +498,6 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SETTINGS = "dev.metro.launcher.action.SETTINGS"
         const val ACTION_IMPORT = "dev.metro.launcher.action.IMPORT"
         private const val REQ_CONFIGURE_WIDGET = 4711
+        private const val SLOW_REFRESH_MS = 3 * 60_000L
     }
 }
