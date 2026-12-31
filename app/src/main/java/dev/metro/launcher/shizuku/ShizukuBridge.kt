@@ -136,7 +136,8 @@ object ShizukuBridge {
             val code = runCatching { h.reserve(px) }.getOrDefault(-2)
             Thread.sleep(1500)
             report()
-            _detail.value = "TEST (code $code): " + _detail.value
+            val err = if (code != 0) runCatching { h.lastError() }.getOrNull() ?: "no reason given" else null
+            _detail.value = "TEST (code $code${err?.let { ": $it" } ?: ""}) · " + _detail.value
             Thread.sleep(2500)
             runCatching { h.reserve(wanted) }
         }.start()

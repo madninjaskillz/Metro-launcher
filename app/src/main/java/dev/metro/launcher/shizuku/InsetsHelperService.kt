@@ -84,7 +84,8 @@ class InsetsHelperService : IInsetsHelper.Stub {
                 error = null
                 0
             } catch (t: Throwable) {
-                error = "${t.javaClass.simpleName}: ${t.message}"
+                val root = generateSequence(t) { it.cause }.last()
+                error = "${root.javaClass.simpleName}: ${root.message}"
                 remove()
                 -1
             }
@@ -127,7 +128,13 @@ class InsetsHelperService : IInsetsHelper.Stub {
         lp.fitInsetsTypes = 0
         // What the real taskbar provides: a navigation-bar inset plus a "tappable element" one.
         val provider = Class.forName("android.view.InsetsFrameProvider")
-        val make = provider.getConstructor(Any::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+        // (owner, index, type) since Android 14; pick it by shape in case a newer Android renamed things.
+        val make = provider.declaredConstructors.firstOrNull { c ->
+            val p = c.parameterTypes
+            p.size == 3 && !p[0].isPrimitive && p[1] == Int::class.javaPrimitiveType && p[2] == Int::class.javaPrimitiveType
+        }?.also { it.isAccessible = true }
+            ?: error("no InsetsFrameProvider(owner, index, type) here; it has " +
+                provider.declaredConstructors.joinToString { c -> c.parameterTypes.joinToString(",", "(", ")") { it.simpleName } })
         val providers = java.lang.reflect.Array.newInstance(provider, 2)
         java.lang.reflect.Array.set(providers, 0, make.newInstance(owner, 0, WindowInsets.Type.navigationBars()))
         java.lang.reflect.Array.set(providers, 1, make.newInstance(owner, 0, WindowInsets.Type.tappableElement()))

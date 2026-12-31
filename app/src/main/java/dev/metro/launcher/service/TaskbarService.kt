@@ -396,7 +396,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                             toggleStartMenu()
                         },
                         // Hold start to fold the bar down to just the start button; hold it again to undo.
-                        onStartLongPress = { LauncherStore.updateSettings { it.copy(taskbarCollapsed = true) } },
+                        // Folding the bar away would give apps' room back, so not while it's reserved.
+                        onStartLongPress = { if (!reserving()) LauncherStore.updateSettings { it.copy(taskbarCollapsed = true) } },
                         onApp = {
                             collapseBar()
                             AppLauncher.launchKey(this@TaskbarService, it.key)
