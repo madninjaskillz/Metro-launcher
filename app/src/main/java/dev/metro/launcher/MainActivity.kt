@@ -76,6 +76,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Started as an ordinary app (not through home) while Metro is the home app: that makes a
+        // second Metro beside the real home, and some phones then open every app in half the
+        // screen. Hand the request to the real home instead and step aside.
+        if (savedInstanceState == null && !intent.hasCategory(Intent.CATEGORY_HOME) && Permissions.isDefaultHome(this)) {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(EXTRA_FORWARDED, Intent(intent))
+            intent.data?.let {
+                home.clipData = android.content.ClipData.newRawUri("", it)
+                home.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (runCatching { startActivity(home) }.isSuccess) {
+                finish()
+                return
+            }
+        }
         // Home has nowhere to go back to: swallow back here, below every screen's own handler,
         // so the system doesn't play a "leave the app" animation for the home screen.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -511,7 +527,9 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: Intent?) {
+    private fun handleIntent(received: Intent?) {
+        @Suppress("DEPRECATION")
+        val intent = received?.getParcelableExtra<Intent>(EXTRA_FORWARDED) ?: received
         when (intent?.action) {
             ACTION_SETTINGS -> vm.openSettings()
             ACTION_IMPORT -> intent.data?.let { vm.importFrom(it) }
@@ -521,6 +539,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_SETTINGS = "dev.metro.launcher.action.SETTINGS"
         const val ACTION_IMPORT = "dev.metro.launcher.action.IMPORT"
+        private const val EXTRA_FORWARDED = "dev.metro.launcher.extra.FORWARDED"
         private const val REQ_CONFIGURE_WIDGET = 4711
         private const val SLOW_REFRESH_MS = 3 * 60_000L
     }
