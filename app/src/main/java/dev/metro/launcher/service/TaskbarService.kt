@@ -311,6 +311,15 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val on = reserving()
         if (on) dev.metro.launcher.shizuku.ShizukuBridge.refresh(this)
         val want = if (on && show && barHeightPx > 0) barHeightPx + realNavPx else 0
+        val st = LauncherStore.settings.value
+        dev.metro.launcher.shizuku.ShizukuBridge.why = when {
+            !st.reserveTaskbarSpace -> "setting off"
+            st.taskbarCollapsed -> "bar is folded to the start button (hold start to unfold it)"
+            st.taskbarAutoHide -> "auto-hide is on"
+            !show -> "bar hidden here (home, keyboard or switcher)"
+            barHeightPx <= 0 -> "bar not measured yet"
+            else -> "bar ${barHeightPx}px + nav ${realNavPx}px"
+        }
         // While reserving, the bar sits on the reserved strip itself rather than above it.
         dialog?.window?.let { w ->
             val types = if (on) android.view.WindowInsets.Type.statusBars() else android.view.WindowInsets.Type.systemBars()

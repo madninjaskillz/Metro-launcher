@@ -30,6 +30,9 @@ object ShizukuBridge {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** Why Metro is asking for the amount it is, from the taskbar. */
+    @Volatile var why: String = ""
+
     private var helper: IInsetsHelper? = null
     private var wanted = 0
     private var listening = false
@@ -120,7 +123,7 @@ object ShizukuBridge {
                     .getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
             }.getOrNull()
         }
-        _detail.value = "asked ${wanted}px · $helperSays · Metro sees bottom inset ${seen}px · Android ${android.os.Build.VERSION.SDK_INT}"
+        _detail.value = "asked ${wanted}px ($why) · $helperSays · Metro sees bottom inset ${seen}px · Android ${android.os.Build.VERSION.SDK_INT}"
     }
 
     /**

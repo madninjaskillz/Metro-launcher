@@ -310,7 +310,14 @@ fun SettingsPane(
                         "Auto-hide folds it into a small start button. Hold start to shrink the bar to just that button.",
                 )
                 Toggle("apps leave room for the bar (uses Shizuku)", settings.reserveTaskbarSpace) { v ->
-                    onChange { it.copy(reserveTaskbarSpace = v, taskbarAutoHide = if (v) false else it.taskbarAutoHide) }
+                    onChange {
+                        it.copy(
+                            reserveTaskbarSpace = v,
+                            taskbarAutoHide = if (v) false else it.taskbarAutoHide,
+                            // A bar folded down to the start button has nothing to make room for.
+                            taskbarCollapsed = if (v) false else it.taskbarCollapsed,
+                        )
+                    }
                 }
                 if (settings.reserveTaskbarSpace) ShizukuStatus()
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }
