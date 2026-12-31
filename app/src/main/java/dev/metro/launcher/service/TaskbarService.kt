@@ -268,8 +268,14 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val settings = LauncherStore.settings.value
         val show = settings.taskbarEnabled && (settings.taskbarOnPhone || isLargeScreen()) &&
             !homeInFront && !switcherInFront && !keyboardOpen
-        // The swipe-up strip sits where the bar would, so it steps aside while the bar is up.
-        strip?.update(settings.swipeUpSwitcher && !show && !switcherInFront && !keyboardOpen)
+        val gesture = settings.switcherGesture
+        val edge = when (gesture) {
+            1 -> SwipeStrip.Edge.Bottom
+            2 -> SwipeStrip.Edge.Left
+            else -> SwipeStrip.Edge.Right
+        }
+        // The bottom strip sits where the bar would, so it steps aside while the bar is up.
+        strip?.update(gesture != 0 && !switcherInFront && !keyboardOpen && (edge != SwipeStrip.Edge.Bottom || !show), edge)
         val d = dialog ?: return
         applyBlur()
         if (show && !d.isShowing) {
@@ -425,7 +431,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                 collapseBar()
             },
             // Swiping up off the bar opens the task switcher, like the swipe from the bottom edge.
-            onSwipeUp = { if (LauncherStore.settings.value.swipeUpSwitcher) openSwitcher() },
+            onSwipeUp = { if (LauncherStore.settings.value.switcherGesture != 0) openSwitcher() },
         )
         d.setContentView(view)
         d.setCancelable(false)

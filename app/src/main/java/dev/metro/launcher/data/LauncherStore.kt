@@ -167,6 +167,7 @@ object LauncherStore {
         put("startMenuFullScreen", s.startMenuFullScreen)
         put("taskbarHomeButton", s.taskbarHomeButton)
         put("swipeUpSwitcher", s.swipeUpSwitcher)
+        put("switcherGesture", s.switcherGesture)
         put("onboarded", s.onboarded)
         put("fluentIcons", s.fluentIcons)
         put("widgetOwnBackground", s.widgetOwnBackground)
@@ -235,6 +236,8 @@ object LauncherStore {
             startMenuFullScreen = o.optBoolean("startMenuFullScreen", d.startMenuFullScreen),
             taskbarHomeButton = o.optBoolean("taskbarHomeButton", d.taskbarHomeButton),
             swipeUpSwitcher = o.optBoolean("swipeUpSwitcher", d.swipeUpSwitcher),
+            // Older settings had only the bottom swipe; switched off there means off here too.
+            switcherGesture = o.optInt("switcherGesture", if (o.optBoolean("swipeUpSwitcher", true)) d.switcherGesture else 0),
             onboarded = o.optBoolean("onboarded", d.onboarded),
             fluentIcons = o.optBoolean("fluentIcons", d.fluentIcons),
             widgetOwnBackground = o.optBoolean("widgetOwnBackground", d.widgetOwnBackground),

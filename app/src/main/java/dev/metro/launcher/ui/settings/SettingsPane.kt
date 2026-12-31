@@ -290,12 +290,15 @@ fun SettingsPane(
                     }
                     3 -> {
             Section("task switcher")
-            Toggle("swipe up from the bottom to open it", settings.swipeUpSwitcher) { v -> onChange { it.copy(swipeUpSwitcher = v) } }
+            Choice(
+                "open it by swiping",
+                listOf("off", "up, above the bottom", "in from the left", "in from the right"),
+                settings.switcherGesture.coerceIn(0, 3),
+            ) { i -> onChange { it.copy(switcherGesture = i) } }
             Caption(
-                "Android keeps the very bottom edge for its own home gesture, and the swipe-and-hold for recents " +
-                    "only works with the phone's own launcher. So start the swipe just above the edge, around the " +
-                    "bottom of the app. Taps there still reach the app. Needs gesture navigation and the taskbar's " +
-                    "accessibility permission.",
+                "Android keeps the very bottom edge for home and its own recents, so Metro's switcher " +
+                    "uses a slim handle on the side edge, a little below the middle. Swipe in from it. Elsewhere on that " +
+                    "edge, back works as usual. Needs the taskbar's accessibility permission.",
             )
 
             Section("taskbar")

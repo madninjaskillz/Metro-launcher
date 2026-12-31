@@ -217,6 +217,8 @@ data class LauncherSettings(
     val taskbarHomeButton: Boolean = true,
     /** Swipe up from just above the bottom edge (or off the taskbar) to open the task switcher. */
     val swipeUpSwitcher: Boolean = true,
+    /** Where to swipe from for Metro's task switcher: 0 off, 1 just above the bottom edge, 2 left edge, 3 right edge. */
+    val switcherGesture: Int = 3,
     /** The first-run walk-through has been finished or skipped. */
     val onboarded: Boolean = false,
     /** Keep widgets' own card backgrounds instead of showing the tile colour or glass. */

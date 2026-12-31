@@ -39,8 +39,18 @@ class SwipeStrip(
     var broken = false
         private set
 
-    fun update(show: Boolean) {
-        val wanted = show && !broken && gestureNavigation()
+    /** Which edge the strip sits on. */
+    enum class Edge { Bottom, Left, Right }
+
+    private var edge = Edge.Right
+
+    fun update(show: Boolean, edge: Edge) {
+        if (edge != this.edge) {
+            detach()
+            this.edge = edge
+        }
+        // The bottom strip is only needed (and only placed right) with gesture navigation.
+        val wanted = show && !broken && (edge != Edge.Bottom || gestureNavigation())
         if (wanted) attach() else detach()
     }
 
@@ -68,7 +78,26 @@ class SwipeStrip(
         wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
 
     /** Where the strip goes: centred, a little narrower than the screen, sitting on the system's edge. */
-    private fun layout(): WindowManager.LayoutParams {
+    private fun layout(): WindowManager.LayoutParams = if (edge == Edge.Bottom) bottomLayout() else sideLayout()
+
+    /** A slim strip on the side, a little below the middle, where a thumb rests. */
+    private fun sideLayout(): WindowManager.LayoutParams {
+        val bounds = wm.currentWindowMetrics.bounds
+        return WindowManager.LayoutParams(
+            (SIDE_WIDTH_DP * density).toInt(),
+            (SIDE_HEIGHT_DP * density).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or if (edge == Edge.Left) Gravity.START else Gravity.END
+            y = (bounds.height() * 0.58f).toInt() - (SIDE_HEIGHT_DP * density / 2).toInt()
+            title = "Metro switcher edge"
+        }
+    }
+
+    private fun bottomLayout(): WindowManager.LayoutParams {
         val bounds = wm.currentWindowMetrics.bounds
         val width = (bounds.width() * STRIP_WIDTH).toInt()
         val nav = wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
@@ -99,8 +128,13 @@ class SwipeStrip(
             }
             return
         }
-        val v = View(service)
+        val v = if (edge == Edge.Bottom) View(service) else EdgeHandle(service, edge == Edge.Left, density)
         v.setOnTouchListener(Tracker(v))
+        // Ask Android to leave this bit of the edge to us rather than its back swipe (it allows
+        // up to 200dp of each side edge). The rest of the edge still goes back as usual.
+        v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            view.systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, view.width, view.height))
+        }
         runCatching { wm.addView(v, lp) }.onSuccess {
             view = v
             params = lp
@@ -138,7 +172,13 @@ class SwipeStrip(
                     points += Triple(e.rawX, e.rawY, e.eventTime - start)
                     val dx = e.rawX - points.first().first
                     val dy = e.rawY - points.first().second
-                    if (-dy > TRIGGER_DP * density && -dy > abs(dx) * 1.5f) {
+                    val fired = when (edge) {
+                        Edge.Bottom -> -dy > TRIGGER_DP * density && -dy > abs(dx) * 1.5f
+                        // Inwards from the side.
+                        Edge.Left -> dx > TRIGGER_DP * density && dx > abs(dy) * 1.5f
+                        Edge.Right -> -dx > TRIGGER_DP * density && -dx > abs(dy) * 1.5f
+                    }
+                    if (fired) {
                         triggered = true
                         v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
                         onSwipeUp()
@@ -197,5 +237,22 @@ class SwipeStrip(
         const val STRIP_HEIGHT_DP = 18f
         const val STRIP_WIDTH = 0.7f
         const val TRIGGER_DP = 28f
+        const val SIDE_WIDTH_DP = 16f
+        const val SIDE_HEIGHT_DP = 150f
+    }
+}
+
+/** The side strip, with a faint pill so you can find it. */
+private class EdgeHandle(context: android.content.Context, private val left: Boolean, private val density: Float) : View(context) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(90, 255, 255, 255)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val w = 4 * density
+        val h = height * 0.4f
+        val x = if (left) 3 * density else width - 3 * density - w
+        val y = (height - h) / 2
+        canvas.drawRoundRect(x, y, x + w, y + h, w / 2, w / 2, paint)
     }
 }
