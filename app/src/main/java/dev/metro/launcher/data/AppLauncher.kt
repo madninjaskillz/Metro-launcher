@@ -45,7 +45,10 @@ object AppLauncher {
         start(context, intent, adjacent)
     }
 
-    private fun start(context: Context, intent: Intent, adjacent: Boolean) {
+    private fun start(context: Context, intent: Intent, requestedAdjacent: Boolean) {
+        // Side by side only makes sense next to another app. Next to Metro (home or the switcher),
+        // the app ends up in half the screen with an empty half of wallpaper beside it.
+        val adjacent = requestedAdjacent && RecentApps.foreground.value != null
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         // Side by side: on large screens (Android 12L+) this opens the app next to the current one.
         if (adjacent) intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)

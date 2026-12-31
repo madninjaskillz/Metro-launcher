@@ -251,7 +251,9 @@ private fun TaskCard(
                 .fillMaxWidth()
                 .height(height)
                 .clip(shape)
-                .combinedClickable(onClick = onOpen, onLongClick = { onOpenSideBySide(app) }),
+                // Only a tap: a press and hold here used to open the app side by side, which a slow
+                // flick-to-close set off by accident and left the app stuck in half the screen.
+                .clickable(onClick = onOpen),
         ) {
             CardFace(app, width)
         }
