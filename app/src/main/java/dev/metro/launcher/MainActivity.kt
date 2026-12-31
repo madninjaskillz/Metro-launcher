@@ -185,6 +185,14 @@ class MainActivity : ComponentActivity() {
                 ) {
                     androidx.compose.foundation.layout.Box {
                         LauncherScreen(ui = ui, callbacks = callbacks, state = state, hinge = hinge)
+                        if (!ui.settings.onboarded) {
+                            dev.metro.launcher.ui.setup.FirstRunSetup(
+                                permissions = ui.permissions,
+                                onOpen = callbacks.onOpenPermission,
+                                onDone = { vm.changeSettings { it.copy(onboarded = true) } },
+                                contentPadding = androidx.compose.foundation.layout.WindowInsets.systemBars.asPaddingValues(),
+                            )
+                        }
                         widgetPickerFor?.let { pkg ->
                             dev.metro.launcher.ui.widgets.WidgetPicker(
                                 packageName = pkg.ifEmpty { null },
@@ -258,7 +266,18 @@ class MainActivity : ComponentActivity() {
                 PermissionTarget.Notifications -> Permissions.notificationAccessIntent()
                 PermissionTarget.Accessibility -> Permissions.accessibilityIntent()
                 PermissionTarget.UsageAccess -> Permissions.usageAccessIntent()
-                PermissionTarget.DefaultHome -> Permissions.homeIntent()
+                PermissionTarget.DefaultHome -> {
+                    // The system's own "set as home app" prompt where there is one; else the settings page.
+                    val roles = getSystemService(android.app.role.RoleManager::class.java)
+                    if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME) &&
+                        !roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+                    ) {
+                        runCatching { homeRole.launch(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)) }
+                            .fold(onSuccess = { null }, onFailure = { Permissions.homeIntent() })
+                    } else {
+                        Permissions.homeIntent()
+                    }
+                }
                 PermissionTarget.RestrictedSettings -> Permissions.appDetailsIntent(this)
                 PermissionTarget.Calendar -> runtime(android.Manifest.permission.READ_CALENDAR)
                 PermissionTarget.Contacts -> runtime(android.Manifest.permission.READ_CONTACTS)
@@ -394,6 +413,10 @@ class MainActivity : ComponentActivity() {
     private fun runtime(permission: String): Intent? =
         if (Permissions.has(this, permission)) Permissions.appDetailsIntent(this)
         else { livePermission.launch(permission); null }
+
+    private val homeRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vm.refreshPermissions()
+    }
 
     private val livePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.refreshPermissions()

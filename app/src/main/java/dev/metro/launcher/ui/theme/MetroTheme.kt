@@ -79,6 +79,7 @@ data class MetroLook(
     val tileCorner: Dp = 0.dp,
     val showTileLabels: Boolean = true,
     val coloredIcons: Boolean = false,
+    val fluentIcons: Boolean = false,
     /** Multiplies how long a live tile waits between flips. */
     val flipPace: Float = 1f,
     val appListIcons: Boolean = true,
@@ -108,6 +109,7 @@ fun lookFrom(s: LauncherSettings) = MetroLook(
     tileCorner = s.tileCornerDp.dp,
     showTileLabels = s.showTileLabels,
     coloredIcons = s.coloredIcons,
+    fluentIcons = s.fluentIcons,
     flipPace = when (s.flipSpeed) { 0 -> 1.8f; 2 -> 0.55f; else -> 1f },
     appListIcons = s.appListIcons,
     appListTextScale = s.appListTextScale,

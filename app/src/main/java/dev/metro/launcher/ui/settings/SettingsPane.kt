@@ -213,6 +213,8 @@ fun SettingsPane(
             Toggle("glow that moves as you tilt the phone", settings.tiltGlow) { v -> onChange { it.copy(tiltGlow = v) } }
             Toggle("wallpaper parallax when you tilt", settings.parallax) { v -> onChange { it.copy(parallax = v) } }
             Toggle("show names on tiles", settings.showTileLabels) { v -> onChange { it.copy(showTileLabels = v) } }
+            Toggle("Windows-style icons for everyday apps", settings.fluentIcons) { v -> onChange { it.copy(fluentIcons = v) } }
+            Caption("Phone, messages, mail, camera, photos and other everyday apps get Fluent glyphs. Branded apps keep their own icons. An icon pack still wins.")
             Toggle("use apps' own colourful icons", settings.coloredIcons) { v -> onChange { it.copy(coloredIcons = v) } }
             Caption("To change one tile's colour, name or size, press and hold it, then tap the pencil.")
 
@@ -335,6 +337,12 @@ fun SettingsPane(
                     }
                     else -> {
             Section("permissions")
+            Text(
+                "run the setup again",
+                style = MetroType.body,
+                color = palette.accent,
+                modifier = Modifier.clickable { onChange { it.copy(onboarded = false) } }.padding(vertical = 6.dp),
+            )
             PermissionRow("default home app", "Makes the home button open Metro.", permissions.isDefaultHome) {
                 onOpenPermission(PermissionTarget.DefaultHome)
             }

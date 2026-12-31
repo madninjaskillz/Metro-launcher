@@ -64,11 +64,17 @@ object AppCatalog {
         val metrics = context.resources.displayMetrics
         val iconPx = (64 * metrics.density).toInt()
         val pack = LauncherStore.settings.value.iconPack?.let { IconPacks.load(context, it) }
+        val fluent = runCatching { FluentIcons.byPackage(context) }.getOrDefault(emptyMap())
+        val fluentCache = HashMap<Int, androidx.compose.ui.graphics.ImageBitmap?>()
         return launcherApps.getActivityList(null, Process.myUserHandle())
             .filter { it.componentName.packageName != context.packageName }
             .map { info ->
                 val drawable = info.getIcon(metrics.densityDpi)
                 val full = drawable.toBitmap(iconPx, iconPx)
+                val label = info.label?.toString().orEmpty().ifBlank { info.componentName.packageName }
+                val glyph = FluentIcons.forApp(fluent, info.componentName.packageName, label)?.let { res ->
+                    fluentCache.getOrPut(res) { FluentIcons.render(context, res, iconPx)?.asImageBitmap() }
+                }
                 AppEntry(
                     key = info.componentName.flattenToString(),
                     packageName = info.componentName.packageName,
@@ -77,6 +83,7 @@ object AppCatalog {
                     mono = renderMonochrome(drawable, iconPx)?.asImageBitmap(),
                     iconColor = mainColor(full)?.let { androidx.compose.ui.graphics.Color(it) },
                     packIcon = pack?.icon(info.componentName, iconPx)?.asImageBitmap(),
+                    fluent = glyph,
                 )
             }
             .let { apps ->

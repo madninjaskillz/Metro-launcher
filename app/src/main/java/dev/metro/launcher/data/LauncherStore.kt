@@ -167,6 +167,8 @@ object LauncherStore {
         put("startMenuFullScreen", s.startMenuFullScreen)
         put("taskbarHomeButton", s.taskbarHomeButton)
         put("swipeUpSwitcher", s.swipeUpSwitcher)
+        put("onboarded", s.onboarded)
+        put("fluentIcons", s.fluentIcons)
         put("widgetOwnBackground", s.widgetOwnBackground)
         put("launchAnimation", s.launchAnimation)
         put("taskbarGlass", s.taskbarGlass)
@@ -233,6 +235,8 @@ object LauncherStore {
             startMenuFullScreen = o.optBoolean("startMenuFullScreen", d.startMenuFullScreen),
             taskbarHomeButton = o.optBoolean("taskbarHomeButton", d.taskbarHomeButton),
             swipeUpSwitcher = o.optBoolean("swipeUpSwitcher", d.swipeUpSwitcher),
+            onboarded = o.optBoolean("onboarded", d.onboarded),
+            fluentIcons = o.optBoolean("fluentIcons", d.fluentIcons),
             widgetOwnBackground = o.optBoolean("widgetOwnBackground", d.widgetOwnBackground),
             launchAnimation = o.optInt("launchAnimation", d.launchAnimation),
             taskbarGlass = o.optBoolean("taskbarGlass", d.taskbarGlass),

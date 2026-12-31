@@ -213,7 +213,9 @@ fun MetroTile(tile: TileModel, modifier: Modifier = Modifier) {
 @Composable
 fun AppGlyph(app: AppEntry?, size: Dp, modifier: Modifier = Modifier) {
     // An icon pack's icon wins; otherwise the white themed glyph, or the app's own colourful icon.
-    val bitmap = app?.packIcon ?: if (LocalLook.current.coloredIcons) app?.icon ?: app?.mono else app?.mono ?: app?.icon
+    val look = LocalLook.current
+    val bitmap = app?.packIcon ?: (if (look.fluentIcons) app?.fluent else null)
+        ?: if (look.coloredIcons) app?.icon ?: app?.mono else app?.mono ?: app?.icon
     when {
         bitmap != null -> Image(
             bitmap = bitmap,

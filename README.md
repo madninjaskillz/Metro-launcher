@@ -159,3 +159,7 @@ Android reserves some things for the system launcher, and no third-party launche
 The screenshots are rendered by Robolectric from demo data, not taken on a device.
 
 Open Sans is © The Open Sans Project Authors, under the SIL Open Font License (see `OFL.txt`).
+
+## Third-party assets
+
+Windows-style app glyphs come from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) by Microsoft, under the MIT licence (`third_party/fluentui-system-icons-LICENSE`).

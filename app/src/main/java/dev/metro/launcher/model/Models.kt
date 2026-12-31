@@ -64,6 +64,8 @@ data class AppEntry(
     val iconColor: Color? = null,
     /** The icon from the chosen icon pack, if it has one for this app. */
     val packIcon: ImageBitmap? = null,
+    /** A Windows-style Fluent glyph, drawn white, for everyday apps (phone, mail, camera...). */
+    val fluent: ImageBitmap? = null,
 )
 
 /** The colour a tile or icon square for [app] gets when it has no colour of its own. */
@@ -146,6 +148,8 @@ data class LauncherSettings(
     val showTileLabels: Boolean = true,
     /** Use apps' own colourful icons instead of white glyphs. */
     val coloredIcons: Boolean = false,
+    /** Windows-style Fluent glyphs for everyday apps, in place of their own icons. */
+    val fluentIcons: Boolean = true,
     val startMarginDp: Int = 12,
     /** The photos app's tile cycles through random photos from the past week. */
     val photoTile: Boolean = true,
@@ -213,6 +217,8 @@ data class LauncherSettings(
     val taskbarHomeButton: Boolean = true,
     /** Swipe up from just above the bottom edge (or off the taskbar) to open the task switcher. */
     val swipeUpSwitcher: Boolean = true,
+    /** The first-run walk-through has been finished or skipped. */
+    val onboarded: Boolean = false,
     /** Keep widgets' own card backgrounds instead of showing the tile colour or glass. */
     val widgetOwnBackground: Boolean = false,
     /** How apps open from home: 0 Windows Phone turnstile, 1 grow from the tile, 2 shrink into start, 3 the system's own. */

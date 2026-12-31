@@ -71,6 +71,8 @@ import dev.metro.launcher.ui.tiles.LocalPreviewBackFaces
 import dev.metro.launcher.ui.tiles.LocalTileAnimations
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.graphics.asImageBitmap
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -648,4 +650,63 @@ class ScreenshotTest {
         shot("31_taskbar_pins")
     }
 
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun firstRunSetup() {
+        compose.setContent {
+            MetroTheme(baseUi.settings) {
+                dev.metro.launcher.ui.setup.FirstRunSetup(
+                    permissions = dev.metro.launcher.model.PermissionState(isDefaultHome = true),
+                    onOpen = {},
+                    onDone = {},
+                )
+            }
+        }
+        // Step to the accessibility page, the one with the most to explain.
+        listOf("next", "next", "not now").forEach {
+            compose.onNodeWithText(it).performClick()
+            compose.mainClock.advanceTimeBy(400)
+        }
+        compose.waitForIdle()
+        shot("32_first_run_setup")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun fluentIcons() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val glyphs = listOf(
+            "Phone" to R.drawable.fluent_call, "Messages" to R.drawable.fluent_chat, "Mail" to R.drawable.fluent_mail,
+            "Camera" to R.drawable.fluent_camera, "Photos" to R.drawable.fluent_image, "Calendar" to R.drawable.fluent_calendar_ltr,
+            "Clock" to R.drawable.fluent_clock_alarm, "Settings" to R.drawable.fluent_settings, "Store" to R.drawable.fluent_shopping_bag,
+            "Browser" to R.drawable.fluent_globe, "Music" to R.drawable.fluent_music_note_2, "Maps" to R.drawable.fluent_map,
+            "Weather" to R.drawable.fluent_weather_partly_cloudy_day, "People" to R.drawable.fluent_people, "Calculator" to R.drawable.fluent_calculator,
+            "Files" to R.drawable.fluent_folder, "Notes" to R.drawable.fluent_note, "Wallet" to R.drawable.fluent_wallet,
+        )
+        val px = 192
+        val apps = glyphs.map { (label, res) ->
+            dev.metro.launcher.model.AppEntry(
+                key = label, packageName = label, label = label,
+                fluent = dev.metro.launcher.data.FluentIcons.render(context, res, px)?.asImageBitmap(),
+            )
+        }
+        compose.setContent {
+            MetroTheme(baseUi.settings.copy(fluentIcons = true)) {
+                Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp)) {
+                    apps.chunked(3).forEach { row ->
+                        androidx.compose.foundation.layout.Row(Modifier.padding(bottom = 8.dp)) {
+                            row.forEach { app ->
+                                Box(Modifier.padding(end = 8.dp).size(120.dp).background(Color(0xFF1BA1E2))) {
+                                    dev.metro.launcher.ui.tiles.AppGlyph(app, 72.dp, Modifier.align(Alignment.Center))
+                                    androidx.compose.material3.Text(app.label, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        shot("33_fluent_icons")
+    }
 }
