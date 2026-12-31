@@ -9,6 +9,8 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.ContextThemeWrapper
 import androidx.activity.ComponentDialog
+import androidx.compose.foundation.layout.systemBarsPadding
+import dev.metro.launcher.ui.system.TaskSwitcher
 import dev.metro.launcher.R
 import dev.metro.launcher.ui.system.TaskbarStyle
 import dev.metro.launcher.ui.system.TaskbarAppActions
@@ -85,13 +87,76 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     private var keyboardOpen = false
     private var strip: SwipeStrip? = null
 
+    private var switcher: ComponentDialog? = null
+
+    /**
+     * The task switcher, drawn in an overlay window over whatever is on screen. It used to be an
+     * activity of its own, but starting a new task over an app let some phones (an Honor
+     * foldable) pair the two in split screen, leaving every app stuck in half the screen.
+     * An overlay is invisible to the system's window layout, so nothing can be split.
+     */
     private fun openSwitcher() {
         collapseBar()
         closeStartMenu()
-        startActivity(
-            Intent(this, RecentsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
+        if (switcher != null) return
+        RecentApps.seedFromUsageStats(this)
+        val themed = ContextThemeWrapper(this, R.style.Theme_Metro_Overlay)
+        val density = resources.displayMetrics.density
+        val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LauncherStore.settings.value.taskbarGlass && blurAvailable.value
+        fun close() { switcher?.dismiss() }
+        val view = ComposeView(themed).apply {
+            setContent {
+                val s by LauncherStore.settings.collectAsStateWithLifecycle()
+                val apps by AppCatalog.apps.collectAsStateWithLifecycle()
+                val recent by RecentApps.packages.collectAsStateWithLifecycle()
+                val entries = remember(apps, recent) { recent.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } } }
+                MetroTheme(s) {
+                    TaskSwitcher(
+                        backgroundAlpha = if (blurOn) 0.55f else 0.94f,
+                        recent = entries,
+                        onOpen = {
+                            close()
+                            AppLauncher.launchKey(this@TaskbarService, it.key)
+                        },
+                        onOpenSideBySide = {
+                            close()
+                            AppLauncher.launchKey(this@TaskbarService, it.key, adjacent = true)
+                        },
+                        onClose = { AppLauncher.close(this@TaskbarService, it.packageName) },
+                        onCloseAll = {
+                            entries.forEach { AppLauncher.close(this@TaskbarService, it.packageName) }
+                            RecentApps.clear()
+                        },
+                        onDismiss = { close() },
+                        modifier = Modifier.systemBarsPadding(),
+                    )
+                }
+            }
+        }
+        val d = ComponentDialog(themed)
+        d.setContentView(view)
+        d.setCancelable(true)
+        d.setOnDismissListener {
+            switcher = null
+            switcherInFront = false
+            updateVisibility()
+        }
+        d.window?.apply {
+            setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setFormat(PixelFormat.TRANSLUCENT)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            decorView.setPadding(0, 0, 0, 0)
+            if (blurOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setBackgroundBlurRadius((40 * density).toInt())
+            }
+        }
+        switcher = d
+        switcherInFront = true
+        updateVisibility()
+        d.show()
     }
 
     override fun onCreate() {
@@ -141,8 +206,9 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val cls = event.className?.toString() ?: return
         if (pkg == packageName) {
             homeInFront = cls == MainActivity::class.java.name
-            switcherInFront = cls == RecentsActivity::class.java.name
-            RecentApps.foreground.value = null
+            switcherInFront = switcher != null || cls == RecentsActivity::class.java.name
+            // The switcher's own overlay doesn't hide the app under it.
+            if (switcher == null) RecentApps.foreground.value = null
         } else {
             // Only full activities count; dialogs, toasts and the system UI shade don't change the front app.
             // Window changes come thick and fast, so each answer from the package manager is kept.
@@ -156,7 +222,9 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             }
             if (!isActivity) return
             homeInFront = isLauncher(pkg)
-            switcherInFront = false
+            // Another app came up (from the switcher, or by itself): the switcher has done its job.
+            if (pkg != RecentApps.foreground.value) switcher?.dismiss()
+            if (switcher == null) switcherInFront = false
             if (!homeInFront && AppCatalog.byPackage(pkg) != null) {
                 if (RecentApps.foreground.value != pkg) collapseBar()
                 RecentApps.noteForeground(pkg)
@@ -631,6 +699,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             blurListener?.let { getSystemService(WindowManager::class.java).removeCrossWindowBlurEnabledListener(it) }
         }
         closeStartMenu()
+        runCatching { switcher?.dismiss() }
         strip?.detach()
         strip = null
         runCatching { dialog?.dismiss() }
