@@ -104,6 +104,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { homePressed.emit(Unit) }
     }
 
+    /** Tapping a tile's name: always the app itself, even when the tile shows a notification or photo. */
+    fun openTileApp(tile: TileModel) {
+        if (tile.isDrawer || tile.widgetId != null) return openTile(tile)
+        openDrawerKey.value = null
+        leaveThen(tile.key) { AppLauncher.launchKey(getApplication(), tile.key) }
+    }
+
     fun openTile(tile: TileModel) {
         if (tile.isDrawer) {
             openDrawerKey.value = if (openDrawerKey.value == tile.key) null else tile.key

@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
         },
         onRestore = restore,
         onOpenTile = vm::openTile,
+        onOpenTileApp = vm::openTileApp,
         onStartEdit = vm::startEdit,
         onExitEdit = vm::exitEdit,
         onMoveTile = vm::moveTile,

@@ -133,6 +133,8 @@ fun TileGrid(
     onGroup: (dragged: String, target: String) -> Unit = { _, _ -> },
     /** Press and hold a tile inside the open folder: takes it out onto start, after the folder. */
     onLiftOut: (drawerKey: String, childKey: String) -> Unit = { _, _ -> },
+    /** A tap on the name along a tile's bottom edge: the app itself, not the notification it shows. */
+    onOpenApp: ((TileModel) -> Unit)? = null,
 ) {
     val palette = LocalMetro.current
     val haptics = dev.metro.launcher.ui.motion.rememberHaptics()
@@ -217,6 +219,8 @@ fun TileGrid(
 
         val currentTiles by rememberUpdatedState(tiles)
         val currentAllTiles by rememberUpdatedState(allTiles)
+        val currentShowLabels by rememberUpdatedState(LocalLook.current.showTileLabels)
+        val nameBandPx = with(density) { 30.dp.toPx() }
         val autoScroll = LocalTileAutoScroll.current
         val currentAutoScroll by rememberUpdatedState(autoScroll)
         var gridTopInWindow by remember { mutableStateOf(0f) }
@@ -259,7 +263,11 @@ fun TileGrid(
                             TAP -> {
                                 val editing = currentEditing
                                 when {
-                                    editing == null && hit != null -> currentTiles.getOrNull(hit)?.let(onOpen)
+                                    editing == null && hit != null -> currentTiles.getOrNull(hit)?.let { t ->
+                                        val (_, br) = rectOf(currentPacked.placements[hit], currentStep, currentGap)
+                                        val onName = currentShowLabels && !t.size.isSmall && br.y - down.position.y < nameBandPx
+                                        if (onName && onOpenApp != null) onOpenApp(t) else onOpen(t)
+                                    }
                                     // A tap on empty space folds an open folder shut.
                                     editing == null && hit == null -> currentTiles.firstOrNull { it.key == currentShownKey && it.isDrawer }?.let(onOpen)
                                     editing != null && hitKey == null -> onExitEdit()

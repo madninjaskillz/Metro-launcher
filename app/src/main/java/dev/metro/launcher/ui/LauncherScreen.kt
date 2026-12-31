@@ -137,6 +137,8 @@ data class LauncherCallbacks(
     val onStartEdit: (String) -> Unit = {},
     val onExitEdit: () -> Unit = {},
     val onMoveTile: (Int, Int) -> Unit = { _, _ -> },
+    /** A tap on a tile's name: opens the app rather than what the tile is showing. */
+    val onOpenTileApp: (TileModel) -> Unit = {},
     val onResizeTile: (String) -> Unit = {},
     val onUnpinTile: (String) -> Unit = {},
     val onQueryChange: (String) -> Unit = {},
@@ -693,6 +695,7 @@ fun StartScreen(
             columns = cols,
             editingKey = ui.editingKey,
             onOpen = callbacks.onOpenTile,
+            onOpenApp = callbacks.onOpenTileApp,
             onStartEdit = callbacks.onStartEdit,
             onExitEdit = callbacks.onExitEdit,
             onMove = callbacks.onMoveTile,
