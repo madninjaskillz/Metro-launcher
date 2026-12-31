@@ -519,6 +519,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     private val faded = MutableStateFlow(false)
 
     private fun setFaded(value: Boolean) {
+        // With the space reserved, apps aren't under the bar, so it never needs to fade away.
+        if (value && reservedPx > 0) return
         if (faded.value == value) return
         faded.value = value
         applyBlur()

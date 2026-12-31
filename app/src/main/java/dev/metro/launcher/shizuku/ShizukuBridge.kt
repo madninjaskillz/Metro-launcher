@@ -23,6 +23,10 @@ object ShizukuBridge {
 
     private val _state = MutableStateFlow(State.NotRunning)
     val state: StateFlow<State> = _state.asStateFlow()
+    private val _detail = MutableStateFlow("")
+    /** What the helper and Metro see, for diagnosing from one screenshot. */
+    val detail: StateFlow<String> = _detail.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -101,6 +105,37 @@ object ShizukuBridge {
             } else {
                 _error.value = null
             }
+            Thread.sleep(600)
+            report()
+        }.start()
+    }
+
+    /** Fills [detail]: what was asked, what the helper's window is doing, and the insets Metro sees. */
+    fun report() {
+        val h = helper
+        val helperSays = runCatching { h?.status() }.getOrNull() ?: "helper not connected"
+        val seen = appContext?.let { ctx ->
+            runCatching {
+                ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.windowInsets
+                    .getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+            }.getOrNull()
+        }
+        _detail.value = "asked ${wanted}px · $helperSays · Metro sees bottom inset ${seen}px · Android ${android.os.Build.VERSION.SDK_INT}"
+    }
+
+    /**
+     * Reserves a big strip for a few seconds, even with home in front, and reports what happened
+     * while it was up. Settings should visibly lift if it works.
+     */
+    fun test(px: Int) {
+        val h = helper ?: return
+        Thread {
+            val code = runCatching { h.reserve(px) }.getOrDefault(-2)
+            Thread.sleep(1500)
+            report()
+            _detail.value = "TEST (code $code): " + _detail.value
+            Thread.sleep(2500)
+            runCatching { h.reserve(wanted) }
         }.start()
     }
 

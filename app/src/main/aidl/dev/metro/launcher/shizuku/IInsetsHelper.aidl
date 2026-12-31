@@ -13,4 +13,7 @@ interface IInsetsHelper {
     int reserve(int bottomPx) = 1;
 
     String lastError() = 2;
+
+    /** A one-line report of the helper's window, for the status line. */
+    String status() = 3;
 }

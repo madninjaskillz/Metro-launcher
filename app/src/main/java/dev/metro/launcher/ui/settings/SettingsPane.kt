@@ -526,10 +526,12 @@ private fun ShizukuStatus() {
     val palette = LocalMetro.current
     val state by dev.metro.launcher.shizuku.ShizukuBridge.state.collectAsState()
     val error by dev.metro.launcher.shizuku.ShizukuBridge.error.collectAsState()
+    val detail by dev.metro.launcher.shizuku.ShizukuBridge.detail.collectAsState()
     androidx.compose.runtime.LaunchedEffect(Unit) { dev.metro.launcher.shizuku.ShizukuBridge.refresh(context) }
     // Coming back from Shizuku or the store: look again.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         dev.metro.launcher.shizuku.ShizukuBridge.refresh(context)
+        Thread { dev.metro.launcher.shizuku.ShizukuBridge.report() }.start()
         onPauseOrDispose {}
     }
     val (text, action) = when (state) {
@@ -551,13 +553,16 @@ private fun ShizukuStatus() {
             })
         ShizukuState.NeedsPermission -> "Shizuku is running. Allow Metro to use it." to ("allow" to { dev.metro.launcher.shizuku.ShizukuBridge.requestPermission() })
         ShizukuState.Starting -> "Starting the helper…" to null
-        ShizukuState.Ready -> "Working. Apps stop above the bar while it shows. Auto-hide is off, since a bar that comes and goes would make apps jump." to null
+        ShizukuState.Ready -> "Helper running. Apps should stop above the bar while it shows. Auto-hide is off, since a bar that comes and goes would make apps jump. " +
+            "\"test it\" reserves a big strip for 4 seconds: this screen should lift up." to
+            ("test it" to { dev.metro.launcher.shizuku.ShizukuBridge.test((context.resources.displayMetrics.density * 120).toInt()) })
         ShizukuState.Failed -> "Your phone refused: ${error ?: "unknown reason"}. Tell Claude this message." to ("try again" to { dev.metro.launcher.shizuku.ShizukuBridge.refresh(context) })
     }
     Text(text, style = MetroType.caption, color = if (state == ShizukuState.Ready) palette.accent else palette.subtle, modifier = Modifier.padding(top = 2.dp))
     action?.let { (label, run) ->
         Text(label, style = MetroType.body, color = palette.accent, modifier = Modifier.clickable { run() }.padding(vertical = 6.dp))
     }
+    if (detail.isNotEmpty()) Text(detail, style = MetroType.caption, color = palette.subtle, modifier = Modifier.padding(top = 2.dp))
 }
 
 private typealias ShizukuState = dev.metro.launcher.shizuku.ShizukuBridge.State

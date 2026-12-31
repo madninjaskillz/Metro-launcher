@@ -58,9 +58,25 @@ class InsetsHelperService : IInsetsHelper.Stub {
 
     override fun lastError(): String? = error
 
+    override fun status(): String {
+        val v = view ?: return "no window (asked for ${height}px)"
+        var out = "window ${height}px"
+        val done = CountDownLatch(1)
+        main.post {
+            out = "window ${height}px, attached=${v.isAttachedToWindow}, shown=${v.isShown}, " +
+                "drawn=${v.width}x${v.height}, display=${v.display?.displayId}, " +
+                "insets seen=${v.rootWindowInsets?.getInsets(WindowInsets.Type.navigationBars())?.bottom}"
+            done.countDown()
+        }
+        if (!done.await(2, TimeUnit.SECONDS)) out += ", main thread stuck"
+        return out
+    }
+
     override fun reserve(bottomPx: Int): Int {
         // Windows belong to the main thread; binder calls arrive on others.
-        var result = 0
+        // If the helper's main thread never runs the request, say so rather than "worked".
+        var result = -3
+        error = "the helper's main thread didn't respond"
         val done = CountDownLatch(1)
         main.post {
             result = try {
