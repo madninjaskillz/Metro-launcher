@@ -285,6 +285,47 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             d.hide()
             closeStartMenu()
         }
+        updateReservation(show)
+    }
+
+    // ---- "Apps leave room for the taskbar", through the Shizuku helper ----
+
+    /** The real navigation bar's height, measured while Metro isn't reserving anything. */
+    private var realNavPx = 0
+    private var reservedPx = 0
+    private var barHeightPx = 0
+    private var barShown = false
+
+    private fun reserving(): Boolean {
+        val s = LauncherStore.settings.value
+        // Only for a bar that stays out: an auto-hiding or folded bar would make apps jump about.
+        return s.reserveTaskbarSpace && !s.taskbarAutoHide && !s.taskbarCollapsed
+    }
+
+    private fun updateReservation(show: Boolean = barShown) {
+        barShown = show
+        if (reservedPx == 0) {
+            realNavPx = getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+                .getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+        }
+        val on = reserving()
+        if (on) dev.metro.launcher.shizuku.ShizukuBridge.refresh(this)
+        val want = if (on && show && barHeightPx > 0) barHeightPx + realNavPx else 0
+        // While reserving, the bar sits on the reserved strip itself rather than above it.
+        dialog?.window?.let { w ->
+            val types = if (on) android.view.WindowInsets.Type.statusBars() else android.view.WindowInsets.Type.systemBars()
+            val y = if (on) realNavPx else 0
+            if (w.attributes.fitInsetsTypes != types || w.attributes.y != y) {
+                w.attributes = w.attributes.apply {
+                    fitInsetsTypes = types
+                    this.y = y
+                }
+            }
+        }
+        if (want != reservedPx) {
+            reservedPx = want
+            dev.metro.launcher.shizuku.ShizukuBridge.reserve(want)
+        }
     }
 
     /** Real background blur behind the bar (Android 12+, when the phone has window blur on). */
@@ -434,6 +475,12 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             onSwipeUp = { if (LauncherStore.settings.value.switcherGesture != 0) openSwitcher() },
         )
         d.setContentView(view)
+        view.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) {
+                barHeightPx = v.height
+                updateReservation()
+            }
+        }
         d.setCancelable(false)
         d.window?.apply {
             setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
@@ -594,7 +641,9 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val metrics = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
         val density = resources.displayMetrics.density
         val settings = LauncherStore.settings.value
-        val barPx = ((settings.taskbarIconDp + 16) * density).toInt()
+        val reserve = reserving() && reservedPx > 0
+        // With the strip reserved, the menu doesn't fit the system bars, so it adds the real nav bar itself.
+        val barPx = ((settings.taskbarIconDp + 16) * density).toInt() + if (reserve) realNavPx else 0
         val width = minOf((metrics.width() * 0.8f).toInt(), (760 * density).toInt())
         val height = minOf((metrics.height() * 0.72f).toInt(), (640 * density).toInt())
         // Full screen: everything above the taskbar and below the status bar, edge to edge.
@@ -683,6 +732,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             attributes = attributes.apply {
                 x = 0
                 y = barPx
+                if (reserve) fitInsetsTypes = android.view.WindowInsets.Type.statusBars()
             }
             addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -706,6 +756,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         }
         closeStartMenu()
         runCatching { switcher?.dismiss() }
+        dev.metro.launcher.shizuku.ShizukuBridge.reserve(0)
         strip?.detach()
         strip = null
         runCatching { dialog?.dismiss() }

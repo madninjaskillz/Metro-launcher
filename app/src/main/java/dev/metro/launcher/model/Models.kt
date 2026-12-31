@@ -219,6 +219,8 @@ data class LauncherSettings(
     val swipeUpSwitcher: Boolean = true,
     /** Where to swipe from for Metro's task switcher: 0 off, 1 just above the bottom edge, 2 left edge, 3 right edge. */
     val switcherGesture: Int = 3,
+    /** Reserve the taskbar's strip so apps end above it (needs Shizuku). */
+    val reserveTaskbarSpace: Boolean = false,
     /** The first-run walk-through has been finished or skipped. */
     val onboarded: Boolean = false,
     /** Keep widgets' own card backgrounds instead of showing the tile colour or glass. */

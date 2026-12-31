@@ -13,8 +13,8 @@ android {
         applicationId = "dev.metro.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 52
-        versionName = "1.10.0"
+        versionCode = 53
+        versionName = "1.11.0"
     }
 
     buildTypes {
@@ -29,7 +29,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        aidl = true
+        buildConfig = true
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -54,6 +58,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.window:window:1.5.0")
     implementation("androidx.window:window-core:1.5.0")
+    // Optional helper that runs with shell rights through Shizuku, to reserve the taskbar's space.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 

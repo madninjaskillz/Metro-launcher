@@ -309,6 +309,10 @@ fun SettingsPane(
                     "Metro's bar floats over apps, because only the system's own taskbar can make apps leave room. " +
                         "Auto-hide folds it into a small start button. Hold start to shrink the bar to just that button.",
                 )
+                Toggle("apps leave room for the bar (uses Shizuku)", settings.reserveTaskbarSpace) { v ->
+                    onChange { it.copy(reserveTaskbarSpace = v, taskbarAutoHide = if (v) false else it.taskbarAutoHide) }
+                }
+                if (settings.reserveTaskbarSpace) ShizukuStatus()
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }
                 Toggle("glass effect", settings.taskbarGlass) { v -> onChange { it.copy(taskbarGlass = v) } }
                 if (settings.taskbarGlass) {
@@ -514,3 +518,46 @@ private fun PermissionRow(title: String, detail: String, granted: Boolean, onCli
 
 /** Where a new background comes from. */
 enum class WallpaperSource { Photo, Live, System }
+
+/** Where the Shizuku helper stands, with the next step to take. */
+@Composable
+private fun ShizukuStatus() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val palette = LocalMetro.current
+    val state by dev.metro.launcher.shizuku.ShizukuBridge.state.collectAsState()
+    val error by dev.metro.launcher.shizuku.ShizukuBridge.error.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { dev.metro.launcher.shizuku.ShizukuBridge.refresh(context) }
+    // Coming back from Shizuku or the store: look again.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        dev.metro.launcher.shizuku.ShizukuBridge.refresh(context)
+        onPauseOrDispose {}
+    }
+    val (text, action) = when (state) {
+        ShizukuState.NotInstalled -> "Shizuku isn't installed. It's a free app that lets Metro use shell rights without root." to
+            ("get Shizuku" to {
+                val market = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=${dev.metro.launcher.shizuku.ShizukuBridge.SHIZUKU_PACKAGE}"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(market) }.onFailure {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://shizuku.rikka.app/download/"))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            })
+        ShizukuState.NotRunning -> "Shizuku isn't running. Open it and start it with wireless debugging (it needs starting again after each restart)." to
+            ("open Shizuku" to {
+                context.packageManager.getLaunchIntentForPackage(dev.metro.launcher.shizuku.ShizukuBridge.SHIZUKU_PACKAGE)
+                    ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
+            })
+        ShizukuState.NeedsPermission -> "Shizuku is running. Allow Metro to use it." to ("allow" to { dev.metro.launcher.shizuku.ShizukuBridge.requestPermission() })
+        ShizukuState.Starting -> "Starting the helper…" to null
+        ShizukuState.Ready -> "Working. Apps stop above the bar while it shows. Auto-hide is off, since a bar that comes and goes would make apps jump." to null
+        ShizukuState.Failed -> "Your phone refused: ${error ?: "unknown reason"}. Tell Claude this message." to ("try again" to { dev.metro.launcher.shizuku.ShizukuBridge.refresh(context) })
+    }
+    Text(text, style = MetroType.caption, color = if (state == ShizukuState.Ready) palette.accent else palette.subtle, modifier = Modifier.padding(top = 2.dp))
+    action?.let { (label, run) ->
+        Text(label, style = MetroType.body, color = palette.accent, modifier = Modifier.clickable { run() }.padding(vertical = 6.dp))
+    }
+}
+
+private typealias ShizukuState = dev.metro.launcher.shizuku.ShizukuBridge.State
