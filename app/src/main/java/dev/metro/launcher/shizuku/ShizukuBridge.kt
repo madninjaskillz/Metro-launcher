@@ -90,6 +90,9 @@ object ShizukuBridge {
         runCatching { Shizuku.requestPermission(REQUEST) }
     }
 
+    /** True when the helper is up and its last request went through. */
+    fun working() = _state.value == State.Ready && _error.value == null
+
     /** Asks for a strip this tall at the bottom; 0 gives it back. */
     fun reserve(px: Int) {
         if (px == wanted) return

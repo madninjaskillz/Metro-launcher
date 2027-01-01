@@ -314,8 +314,6 @@ fun SettingsPane(
                         it.copy(
                             reserveTaskbarSpace = v,
                             taskbarAutoHide = if (v) false else it.taskbarAutoHide,
-                            // A bar folded down to the start button has nothing to make room for.
-                            taskbarCollapsed = if (v) false else it.taskbarCollapsed,
                         )
                     }
                 }

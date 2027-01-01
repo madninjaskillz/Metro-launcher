@@ -396,8 +396,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
                             toggleStartMenu()
                         },
                         // Hold start to fold the bar down to just the start button; hold it again to undo.
-                        // Folding the bar away would give apps' room back, so not while it's reserved.
-                        onStartLongPress = { if (!reserving()) LauncherStore.updateSettings { it.copy(taskbarCollapsed = true) } },
+                        // Holding start always folds the bar away; that simply gives apps their room back.
+                        onStartLongPress = { LauncherStore.updateSettings { it.copy(taskbarCollapsed = true) } },
                         onApp = {
                             collapseBar()
                             AppLauncher.launchKey(this@TaskbarService, it.key)
@@ -530,7 +530,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 
     private fun setFaded(value: Boolean) {
         // With the space reserved, apps aren't under the bar, so it never needs to fade away.
-        if (value && reservedPx > 0) return
+        if (value && reservedPx > 0 && dev.metro.launcher.shizuku.ShizukuBridge.working()) return
         if (faded.value == value) return
         faded.value = value
         applyBlur()
