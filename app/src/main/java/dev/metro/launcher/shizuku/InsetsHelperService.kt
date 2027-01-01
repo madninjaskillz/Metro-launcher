@@ -1,47 +1,36 @@
 package dev.metro.launcher.shizuku
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.os.Binder
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.view.Gravity
-import android.view.View
 import android.view.WindowInsets
-import android.view.WindowManager
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /**
- * Runs in its own process with shell rights, started through Shizuku. Its one job: add an
- * invisible window along the bottom of the screen that says "I'm a navigation bar this tall".
- * Apps then lay themselves out above it, the way they do for Android's own taskbar, and Metro
- * draws its taskbar over that strip.
+ * Runs in its own process with shell rights, started through Shizuku.
  *
- * Android only lets the system UI add such windows (the check is in DisplayPolicy, which wants
- * STATUS_BAR_SERVICE); the shell user has that permission, a normal app doesn't. The fields used
- * are hidden, so they're reached by reflection and may differ on some phones.
+ * Its one job: tell Android that the strip along the bottom where Metro draws its taskbar is
+ * taken, so apps lay themselves out above it, as they do for Android's own taskbar. It does
+ * this the way Android's desktop mode does for its taskbar: it adds a "local insets source" to
+ * each app task through the window organizer (WindowContainerTransaction.addInsetsSource),
+ * which needs MANAGE_ACTIVITY_TASKS, a permission the shell user has.
+ *
+ * (Adding a window of its own, the first attempt, can't work from a shell process: Android
+ * refuses to open a window session for a process it didn't start.)
+ *
+ * The sources are tied to [owner], so if this process dies Android removes them by itself, and
+ * apps get their space back.
  */
 class InsetsHelperService : IInsetsHelper.Stub {
-    private val context: Context?
-    private val main = Handler(Looper.getMainLooper())
-    private var view: View? = null
-    private var height = 0
+    private val owner = Binder()
     @Volatile private var error: String? = null
-    private val owner = android.os.Binder()
+    @Volatile private var lastReport = "nothing reserved yet"
+    private var current = Rect()
+    private val reached = HashSet<Any>()
 
-    /** Shizuku uses this one when it can hand over a Context (Shizuku 13 and later). */
-    constructor(context: Context) : super() {
-        this.context = context
-        allowHidden()
-    }
-
-    constructor() : super() {
-        context = null
-        allowHidden()
-    }
+    constructor(@Suppress("UNUSED_PARAMETER") context: Context) : super() { allowHidden() }
+    constructor() : super() { allowHidden() }
 
     private fun allowHidden() {
         if (Build.VERSION.SDK_INT >= 28) {
@@ -50,107 +39,102 @@ class InsetsHelperService : IInsetsHelper.Stub {
     }
 
     override fun destroy() {
-        main.post {
-            remove()
-            exitProcess(0)
-        }
+        runCatching { apply(Rect(), -1) }
+        exitProcess(0)
     }
 
     override fun lastError(): String? = error
 
-    override fun status(): String {
-        val v = view ?: return "no window (asked for ${height}px)"
-        var out = "window ${height}px"
-        val done = CountDownLatch(1)
-        main.post {
-            out = "window ${height}px, attached=${v.isAttachedToWindow}, shown=${v.isShown}, " +
-                "drawn=${v.width}x${v.height}, display=${v.display?.displayId}, " +
-                "insets seen=${v.rootWindowInsets?.getInsets(WindowInsets.Type.navigationBars())?.bottom}"
-            done.countDown()
+    override fun status(): String = lastReport
+
+    @Synchronized
+    override fun reserve(left: Int, top: Int, right: Int, bottom: Int, displayId: Int): Int = try {
+        val n = apply(Rect(left, top, right, bottom), displayId)
+        error = null
+        n
+    } catch (t: Throwable) {
+        val root = generateSequence(t) { it.cause }.last()
+        error = "${t.javaClass.simpleName}: ${t.message} / ${root.javaClass.simpleName}: ${root.message}"
+        lastReport = "failed"
+        -1
+    }
+
+    private val types = intArrayOf(WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement())
+
+    private fun apply(rect: Rect, displayId: Int): Int {
+        val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+        val organizer = atm.javaClass.getMethod("getWindowOrganizerController").invoke(atm)!!
+        val wctClass = Class.forName("android.window.WindowContainerTransaction")
+        val wct = wctClass.getConstructor().newInstance()
+        val add = wctClass.methods.filter { it.name == "addInsetsSource" }.maxByOrNull { it.parameterCount }
+            ?: error("no addInsetsSource on this Android")
+        val remove = wctClass.methods.firstOrNull { it.name == "removeInsetsSource" }
+            ?: error("no removeInsetsSource on this Android")
+
+        @Suppress("UNCHECKED_CAST")
+        val tasks = atm.javaClass.getMethod("getAllRootTaskInfos").invoke(atm) as List<Any>
+        var count = 0
+        var skipped = 0
+        val now = HashSet<Any>()
+        for (info in tasks) {
+            val token = field(info, "token") ?: continue
+            val display = field(info, "displayId") as? Int ?: 0
+            // Home and recents keep the whole screen; so do other displays.
+            val type = activityType(info)
+            val wanted = !rect.isEmpty && (displayId < 0 || display == displayId) && type != HOME && type != RECENTS
+            if (wanted) {
+                for (t in types) add.invoke(wct, *args(add.parameterTypes, token, t, rect))
+                now += tokenKey(token)
+                count++
+            } else if (tokenKey(token) in reached) {
+                for (t in types) remove.invoke(wct, token, owner, 0, t)
+            } else {
+                skipped++
+            }
         }
-        if (!done.await(2, TimeUnit.SECONDS)) out += ", main thread stuck"
+        organizer.javaClass.getMethod("applyTransaction", wctClass).invoke(organizer, wct)
+        reached.clear()
+        reached.addAll(now)
+        current = Rect(rect)
+        lastReport = if (rect.isEmpty) "space given back" else "reserved ${rect.height()}px on $count of ${tasks.size} tasks"
+        return count
+    }
+
+    /** Arguments for whichever addInsetsSource this Android has (5, 6 or 7 parameters). */
+    private fun args(p: Array<Class<*>>, token: Any, type: Int, rect: Rect): Array<Any?> {
+        val out = arrayOfNulls<Any?>(p.size)
+        out[0] = token
+        out[1] = owner
+        out[2] = 0
+        out[3] = type
+        out[4] = Rect(rect)
+        for (i in 5 until p.size) {
+            out[i] = when {
+                p[i].isArray -> null // no bounding rects: the whole strip
+                p[i] == Int::class.javaPrimitiveType -> 0 // no flags
+                else -> null
+            }
+        }
         return out
     }
 
-    override fun reserve(bottomPx: Int): Int {
-        // Windows belong to the main thread; binder calls arrive on others.
-        // If the helper's main thread never runs the request, say so rather than "worked".
-        var result = -3
-        error = "the helper's main thread didn't respond"
-        val done = CountDownLatch(1)
-        main.post {
-            result = try {
-                apply(bottomPx.coerceIn(0, 2000))
-                error = null
-                0
-            } catch (t: Throwable) {
-                val root = generateSequence(t) { it.cause }.last()
-                error = "${root.javaClass.simpleName}: ${root.message}"
-                remove()
-                -1
-            }
-            done.countDown()
-        }
-        done.await(3, TimeUnit.SECONDS)
-        return result
-    }
+    private fun tokenKey(token: Any): Any = runCatching { token.javaClass.getMethod("asBinder").invoke(token) }.getOrNull() ?: token
 
-    private fun apply(px: Int) {
-        if (px == height && (px == 0) == (view == null)) return
-        if (px == 0) return remove()
-        val ctx = context ?: error("Shizuku didn't provide a context")
-        val wm = ctx.getSystemService(WindowManager::class.java)
-        val lp = params(px)
-        val v = view
-        if (v == null) {
-            val nv = View(ctx)
-            wm.addView(nv, lp)
-            view = nv
-        } else {
-            wm.updateViewLayout(v, lp)
-        }
-        height = px
-    }
+    private fun activityType(info: Any): Int =
+        (field(info, "topActivityType") as? Int)
+            ?: runCatching { info.javaClass.getMethod("getActivityType").invoke(info) as Int }.getOrDefault(0)
 
-    @SuppressLint("WrongConstant")
-    private fun params(px: Int): WindowManager.LayoutParams {
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            px,
-            TYPE_NAVIGATION_BAR_PANEL,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        )
-        lp.gravity = Gravity.BOTTOM
-        lp.title = "MetroTaskbarSpace"
-        // Sit on the very bottom, not above the real navigation bar.
-        lp.fitInsetsTypes = 0
-        // What the real taskbar provides: a navigation-bar inset plus a "tappable element" one.
-        val provider = Class.forName("android.view.InsetsFrameProvider")
-        // (owner, index, type) since Android 14; pick it by shape in case a newer Android renamed things.
-        val make = provider.declaredConstructors.firstOrNull { c ->
-            val p = c.parameterTypes
-            p.size == 3 && !p[0].isPrimitive && p[1] == Int::class.javaPrimitiveType && p[2] == Int::class.javaPrimitiveType
-        }?.also { it.isAccessible = true }
-            ?: error("no InsetsFrameProvider(owner, index, type) here; it has " +
-                provider.declaredConstructors.joinToString { c -> c.parameterTypes.joinToString(",", "(", ")") { it.simpleName } })
-        val providers = java.lang.reflect.Array.newInstance(provider, 2)
-        java.lang.reflect.Array.set(providers, 0, make.newInstance(owner, 0, WindowInsets.Type.navigationBars()))
-        java.lang.reflect.Array.set(providers, 1, make.newInstance(owner, 0, WindowInsets.Type.tappableElement()))
-        WindowManager.LayoutParams::class.java.getField("providedInsets").set(lp, providers)
-        return lp
+    private fun field(o: Any, name: String): Any? {
+        var c: Class<*>? = o.javaClass
+        while (c != null) {
+            runCatching { return c.getDeclaredField(name).also { it.isAccessible = true }.get(o) }
+            c = c.superclass
+        }
+        return null
     }
 
     private companion object {
-        /** WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL, hidden from the SDK. */
-        const val TYPE_NAVIGATION_BAR_PANEL = 2024
-    }
-
-    private fun remove() {
-        val v = view ?: return
-        view = null
-        height = 0
-        runCatching { context?.getSystemService(WindowManager::class.java)?.removeView(v) }
+        const val HOME = 2
+        const val RECENTS = 3
     }
 }

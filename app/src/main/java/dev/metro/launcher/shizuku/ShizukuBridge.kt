@@ -34,7 +34,8 @@ object ShizukuBridge {
     @Volatile var why: String = ""
 
     private var helper: IInsetsHelper? = null
-    private var wanted = 0
+    private var wanted = android.graphics.Rect()
+    private var wantedDisplay = 0
     private var listening = false
     private var appContext: Context? = null
 
@@ -93,25 +94,30 @@ object ShizukuBridge {
     /** True when the helper is up and its last request went through. */
     fun working() = _state.value == State.Ready && _error.value == null
 
-    /** Asks for a strip this tall at the bottom; 0 gives it back. */
-    fun reserve(px: Int) {
-        if (px == wanted) return
-        wanted = px
+    /** Asks for this strip (display coordinates) to be kept clear; an empty one gives it back. */
+    fun reserve(rect: android.graphics.Rect, displayId: Int) {
+        if (rect == wanted && displayId == wantedDisplay) return
+        wanted = android.graphics.Rect(rect)
+        wantedDisplay = displayId
         push()
     }
 
+    /** Sends the same request again, so newly opened apps get it too. */
+    fun touch() = push()
+
     private fun push() {
         val h = helper ?: return
-        val px = wanted
+        val r = android.graphics.Rect(wanted)
+        val d = wantedDisplay
         Thread {
-            val code = runCatching { h.reserve(px) }.getOrDefault(-2)
-            if (code != 0) {
+            val code = runCatching { h.reserve(r.left, r.top, r.right, r.bottom, d) }.getOrDefault(-2)
+            if (code < 0) {
                 _error.value = runCatching { h.lastError() }.getOrNull() ?: "The helper stopped."
                 _state.value = State.Failed
             } else {
                 _error.value = null
+                if (_state.value == State.Failed) _state.value = State.Ready
             }
-            Thread.sleep(600)
             report()
         }.start()
     }
@@ -120,13 +126,7 @@ object ShizukuBridge {
     fun report() {
         val h = helper
         val helperSays = runCatching { h?.status() }.getOrNull() ?: "helper not connected"
-        val seen = appContext?.let { ctx ->
-            runCatching {
-                ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.windowInsets
-                    .getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
-            }.getOrNull()
-        }
-        _detail.value = "asked ${wanted}px ($why) · $helperSays · Metro sees bottom inset ${seen}px · Android ${android.os.Build.VERSION.SDK_INT}"
+        _detail.value = "asked ${wanted.height()}px ($why) · $helperSays · Android ${android.os.Build.VERSION.SDK_INT}"
     }
 
     /**
@@ -135,23 +135,26 @@ object ShizukuBridge {
      */
     fun test(px: Int) {
         val h = helper ?: return
+        val ctx = appContext ?: return
         Thread {
-            val code = runCatching { h.reserve(px) }.getOrDefault(-2)
+            val b = ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+            val code = runCatching { h.reserve(b.left, b.bottom - px, b.right, b.bottom, -1) }.getOrDefault(-2)
+            val err = if (code < 0) runCatching { h.lastError() }.getOrNull() ?: "no reason given" else null
             Thread.sleep(1500)
             report()
-            val err = if (code != 0) runCatching { h.lastError() }.getOrNull() ?: "no reason given" else null
             _detail.value = "TEST (code $code${err?.let { ": $it" } ?: ""}) · " + _detail.value
             Thread.sleep(2500)
-            runCatching { h.reserve(wanted) }
+            val r = wanted
+            runCatching { h.reserve(r.left, r.top, r.right, r.bottom, wantedDisplay) }
         }.start()
     }
 
     /** Gives the space back and stops the helper. */
     fun stop(context: Context) {
-        wanted = 0
+        wanted = android.graphics.Rect()
         val h = helper
         helper = null
-        Thread { runCatching { h?.reserve(0) } }.start()
+        Thread { runCatching { h?.reserve(0, 0, 0, 0, -1) } }.start()
         runCatching { Shizuku.unbindUserService(args(context.applicationContext), connection, true) }
         if (_state.value == State.Ready || _state.value == State.Failed) _state.value = State.Starting
     }

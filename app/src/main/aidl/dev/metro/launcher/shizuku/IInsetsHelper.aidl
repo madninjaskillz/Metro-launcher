@@ -6,14 +6,14 @@ interface IInsetsHelper {
     void destroy() = 16777114;
 
     /**
-     * Reserves a strip this tall (in px) along the bottom of the screen, which apps treat like a
-     * navigation bar or taskbar and stay clear of. 0 gives the space back. Returns 0 when it worked,
-     * otherwise a negative code, with the reason in lastError().
+     * Tells every app task on [displayId] that this rectangle (display coordinates) is taken by a
+     * navigation bar / taskbar, so apps lay out clear of it. An empty rectangle gives it back.
+     * Returns how many tasks it reached, or a negative code with the reason in lastError().
      */
-    int reserve(int bottomPx) = 1;
+    int reserve(int left, int top, int right, int bottom, int displayId) = 1;
 
     String lastError() = 2;
 
-    /** A one-line report of the helper's window, for the status line. */
+    /** A one-line report for the status line. */
     String status() = 3;
 }

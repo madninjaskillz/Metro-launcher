@@ -225,6 +225,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             // Another app came up (from the switcher, or by itself): the switcher has done its job.
             if (pkg != RecentApps.foreground.value) switcher?.dismiss()
             if (switcher == null) switcherInFront = false
+            // A newly opened app is a new task, which needs the reserved space added to it too.
+            if (!homeInFront && reservedPx > 0) dev.metro.launcher.shizuku.ShizukuBridge.touch()
             if (!homeInFront && AppCatalog.byPackage(pkg) != null) {
                 if (RecentApps.foreground.value != pkg) collapseBar()
                 RecentApps.noteForeground(pkg)
@@ -320,20 +322,13 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             barHeightPx <= 0 -> "bar not measured yet"
             else -> "bar ${barHeightPx}px + nav ${realNavPx}px"
         }
-        // While reserving, the bar sits on the reserved strip itself rather than above it.
-        dialog?.window?.let { w ->
-            val types = if (on) android.view.WindowInsets.Type.statusBars() else android.view.WindowInsets.Type.systemBars()
-            val y = if (on) realNavPx else 0
-            if (w.attributes.fitInsetsTypes != types || w.attributes.y != y) {
-                w.attributes = w.attributes.apply {
-                    fitInsetsTypes = types
-                    this.y = y
-                }
-            }
-        }
         if (want != reservedPx) {
             reservedPx = want
-            dev.metro.launcher.shizuku.ShizukuBridge.reserve(want)
+            val b = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+            dev.metro.launcher.shizuku.ShizukuBridge.reserve(
+                if (want > 0) android.graphics.Rect(b.left, b.bottom - want, b.right, b.bottom) else android.graphics.Rect(),
+                display?.displayId ?: 0,
+            )
         }
     }
 
@@ -653,9 +648,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         val metrics = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
         val density = resources.displayMetrics.density
         val settings = LauncherStore.settings.value
-        val reserve = reserving() && reservedPx > 0
-        // With the strip reserved, the menu doesn't fit the system bars, so it adds the real nav bar itself.
-        val barPx = ((settings.taskbarIconDp + 16) * density).toInt() + if (reserve) realNavPx else 0
+        val barPx = ((settings.taskbarIconDp + 16) * density).toInt()
         val width = minOf((metrics.width() * 0.8f).toInt(), (760 * density).toInt())
         val height = minOf((metrics.height() * 0.72f).toInt(), (640 * density).toInt())
         // Full screen: everything above the taskbar and below the status bar, edge to edge.
@@ -744,7 +737,6 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             attributes = attributes.apply {
                 x = 0
                 y = barPx
-                if (reserve) fitInsetsTypes = android.view.WindowInsets.Type.statusBars()
             }
             addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -768,7 +760,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         }
         closeStartMenu()
         runCatching { switcher?.dismiss() }
-        dev.metro.launcher.shizuku.ShizukuBridge.reserve(0)
+        dev.metro.launcher.shizuku.ShizukuBridge.reserve(android.graphics.Rect(), 0)
         strip?.detach()
         strip = null
         runCatching { dialog?.dismiss() }
