@@ -54,10 +54,14 @@ class InsetsHelperService : IInsetsHelper.Stub {
         n
     } catch (t: Throwable) {
         val root = generateSequence(t) { it.cause }.last()
-        error = "${t.javaClass.simpleName}: ${t.message} / ${root.javaClass.simpleName}: ${root.message}"
+        error = "${t.javaClass.simpleName}: ${t.message}" +
+            (if (root !== t) " / ${root.javaClass.simpleName}: ${root.message}" else "") +
+            " / phone has ${signatures ?: "?"}"
         lastReport = "failed"
         -1
     }
+
+    @Volatile private var signatures: String? = null
 
     private val types = intArrayOf(WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement())
 
@@ -70,6 +74,7 @@ class InsetsHelperService : IInsetsHelper.Stub {
             ?: error("no addInsetsSource on this Android")
         val remove = wctClass.methods.firstOrNull { it.name == "removeInsetsSource" }
             ?: error("no removeInsetsSource on this Android")
+        signatures = "${signature(add)}; ${signature(remove)}"
 
         @Suppress("UNCHECKED_CAST")
         val tasks = atm.javaClass.getMethod("getAllRootTaskInfos").invoke(atm) as List<Any>
@@ -87,7 +92,7 @@ class InsetsHelperService : IInsetsHelper.Stub {
                 now += tokenKey(token)
                 count++
             } else if (tokenKey(token) in reached) {
-                for (t in types) remove.invoke(wct, token, owner, 0, t)
+                for (t in types) remove.invoke(wct, *args(remove.parameterTypes, token, t, current))
             } else {
                 skipped++
             }
@@ -96,27 +101,33 @@ class InsetsHelperService : IInsetsHelper.Stub {
         reached.clear()
         reached.addAll(now)
         current = Rect(rect)
-        lastReport = if (rect.isEmpty) "space given back" else "reserved ${rect.height()}px on $count of ${tasks.size} tasks"
+        lastReport = if (rect.isEmpty) "space given back" else "reserved ${rect.height()}px on $count of ${tasks.size} tasks via ${signatures}"
         return count
     }
 
-    /** Arguments for whichever addInsetsSource this Android has (5, 6 or 7 parameters). */
+    /**
+     * Arguments for whichever addInsetsSource / removeInsetsSource this Android has, filled in by
+     * type since the signature changes between versions: token, owner, then ints (index, type,
+     * flags), and the strip either as a Rect in display coordinates or as Insets from the bottom
+     * of the task.
+     */
     private fun args(p: Array<Class<*>>, token: Any, type: Int, rect: Rect): Array<Any?> {
-        val out = arrayOfNulls<Any?>(p.size)
-        out[0] = token
-        out[1] = owner
-        out[2] = 0
-        out[3] = type
-        out[4] = Rect(rect)
-        for (i in 5 until p.size) {
-            out[i] = when {
-                p[i].isArray -> null // no bounding rects: the whole strip
-                p[i] == Int::class.javaPrimitiveType -> 0 // no flags
-                else -> null
+        var ints = 0
+        return Array(p.size) { i ->
+            val c = p[i]
+            when {
+                c == Int::class.javaPrimitiveType -> when (ints++) { 0 -> 0; 1 -> type; else -> 0 }
+                c == Boolean::class.javaPrimitiveType -> false
+                c == android.os.IBinder::class.java -> owner
+                c.name == "android.window.WindowContainerToken" -> token
+                c == android.graphics.Insets::class.java -> android.graphics.Insets.of(0, 0, 0, rect.height())
+                c == Rect::class.java -> Rect(rect)
+                else -> null // bounding rects and anything newer: none
             }
         }
-        return out
     }
+
+    private fun signature(m: java.lang.reflect.Method) = m.parameterTypes.joinToString(", ", "${m.name}(", ")") { it.simpleName }
 
     private fun tokenKey(token: Any): Any = runCatching { token.javaClass.getMethod("asBinder").invoke(token) }.getOrNull() ?: token
 
