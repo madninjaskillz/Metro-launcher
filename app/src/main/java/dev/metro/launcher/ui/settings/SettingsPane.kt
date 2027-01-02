@@ -70,7 +70,12 @@ fun SettingsPane(
     val palette = LocalMetro.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val tabs = listOf("look", "start", "apps", "taskbar", "system")
-    Box(modifier.fillMaxSize().background(palette.background).systemBarsPadding()) {
+    val homeBarPx by dev.metro.launcher.service.TaskbarService.homeBarPx.collectAsState()
+    val homeBarDp = with(androidx.compose.ui.platform.LocalDensity.current) { homeBarPx.toDp() }
+    Box(
+        modifier.fillMaxSize().background(palette.background).systemBarsPadding()
+            .padding(bottom = homeBarDp),
+    ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp),
@@ -303,6 +308,7 @@ fun SettingsPane(
 
             Section("taskbar")
             Toggle("show the taskbar", settings.taskbarEnabled) { v -> onChange { it.copy(taskbarEnabled = v) } }
+            TaskbarServiceStatus()
             if (settings.taskbarEnabled) {
                 Toggle("auto-hide", settings.taskbarAutoHide) { v -> onChange { it.copy(taskbarAutoHide = v) } }
                 Caption(
@@ -571,3 +577,19 @@ private fun ShizukuStatus() {
 }
 
 private typealias ShizukuState = dev.metro.launcher.shizuku.ShizukuBridge.State
+
+/** Says whether the taskbar service is running, and the last crash if there was one. */
+@Composable
+private fun TaskbarServiceStatus() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val running by dev.metro.launcher.service.TaskbarService.connected.collectAsState()
+    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        crash = context.getSharedPreferences(dev.metro.launcher.MetroApp.CRASH_PREFS, android.content.Context.MODE_PRIVATE).getString("last", null)
+        onPauseOrDispose {}
+    }
+    Caption(
+        (if (running) "taskbar service: running" else "taskbar service: not running. Turn Metro on again under Settings → Accessibility.") +
+            (crash?.let { "\nlast crash: $it" } ?: ""),
+    )
+}

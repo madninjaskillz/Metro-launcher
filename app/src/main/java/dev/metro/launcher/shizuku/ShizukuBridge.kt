@@ -143,7 +143,8 @@ object ShizukuBridge {
             Thread.sleep(1500)
             report()
             _detail.value = "TEST (code $code${err?.let { ": $it" } ?: ""}) · " + _detail.value
-            Thread.sleep(2500)
+            // Long enough to switch to an app and look: Metro's own screens always keep the whole screen.
+            Thread.sleep(15000)
             val r = wanted
             runCatching { h.reserve(r.left, r.top, r.right, r.bottom, wantedDisplay) }
         }.start()

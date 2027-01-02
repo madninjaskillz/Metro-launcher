@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import dev.metro.launcher.ui.tiles.LocalTileColors
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -203,7 +204,17 @@ fun LauncherScreen(
 ) {
     val palette = LocalMetro.current
     val scope = rememberCoroutineScope()
-    val bars = WindowInsets.systemBars.asPaddingValues()
+    // Metro's own taskbar also shows on the home screen; tiles and the app list stop above it.
+    val homeBarPx by dev.metro.launcher.service.TaskbarService.homeBarPx.collectAsState()
+    val systemBars = WindowInsets.systemBars.asPaddingValues()
+    val homeBarDp = with(androidx.compose.ui.platform.LocalDensity.current) { homeBarPx.toDp() }
+    val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val bars = androidx.compose.foundation.layout.PaddingValues(
+        start = systemBars.calculateStartPadding(layoutDir),
+        top = systemBars.calculateTopPadding(),
+        end = systemBars.calculateEndPadding(layoutDir),
+        bottom = systemBars.calculateBottomPadding() + homeBarDp,
+    )
 
     BackHandler(enabled = ui.editingKey != null) { callbacks.onExitEdit() }
     // Back folds an open folder shut.

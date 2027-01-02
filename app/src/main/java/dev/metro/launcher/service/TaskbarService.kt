@@ -73,6 +73,14 @@ import kotlinx.coroutines.launch
  * only listens for "a new window came to the front" and checks whether the keyboard is open.
  */
 class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistryOwner {
+    companion object {
+        /** Whether Android has the taskbar service running, for the status line in settings. */
+        val connected = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        /** How tall the bar is while it shows over Metro's home screen (px), so the home screen keeps clear of it. */
+        val homeBarPx = kotlinx.coroutines.flow.MutableStateFlow(0)
+    }
+
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
@@ -168,6 +176,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected.value = true
         LauncherStore.init(this)
         RecentApps.init(this)
         AppCatalog.start(this)
@@ -269,7 +278,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     private fun updateVisibility() {
         val settings = LauncherStore.settings.value
         val show = settings.taskbarEnabled && (settings.taskbarOnPhone || isLargeScreen()) &&
-            !homeInFront && !switcherInFront && !keyboardOpen
+            !switcherInFront && !keyboardOpen
+        homeBarPx.value = if (show && homeInFront) barHeightPx else 0
         val gesture = settings.switcherGesture
         val edge = when (gesture) {
             1 -> SwipeStrip.Edge.Bottom
@@ -495,6 +505,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             if (bottom - top != oldBottom - oldTop) {
                 barHeightPx = v.height
                 updateReservation()
+                if (homeBarPx.value > 0) homeBarPx.value = barHeightPx
             }
         }
         d.setCancelable(false)
@@ -765,6 +776,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        connected.value = false
+        homeBarPx.value = 0
         scope.cancel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             blurListener?.let { getSystemService(WindowManager::class.java).removeCrossWindowBlurEnabledListener(it) }
