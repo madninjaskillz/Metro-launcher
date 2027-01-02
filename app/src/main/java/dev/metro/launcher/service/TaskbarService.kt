@@ -305,6 +305,16 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     }
 
     private fun updateReservation(show: Boolean = barShown) {
+        // Reserving space is an extra: if it goes wrong it must never take the taskbar down with it.
+        try {
+            reserveNow(show)
+        } catch (t: Throwable) {
+            android.util.Log.w("Metro", "reserving taskbar space failed", t)
+            dev.metro.launcher.shizuku.ShizukuBridge.why = "Metro hit an error: ${t.javaClass.simpleName}: ${t.message}"
+        }
+    }
+
+    private fun reserveNow(show: Boolean) {
         barShown = show
         if (reservedPx == 0) {
             realNavPx = getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
@@ -327,7 +337,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             val b = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
             dev.metro.launcher.shizuku.ShizukuBridge.reserve(
                 if (want > 0) android.graphics.Rect(b.left, b.bottom - want, b.right, b.bottom) else android.graphics.Rect(),
-                display?.displayId ?: 0,
+                // A service isn't tied to a screen, so asking it for one throws; the bar lives on the main screen.
+                android.view.Display.DEFAULT_DISPLAY,
             )
         }
     }
