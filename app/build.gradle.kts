@@ -13,8 +13,8 @@ android {
         applicationId = "dev.metro.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 62
-        versionName = "1.12.4"
+        versionCode = 63
+        versionName = "1.12.5"
     }
 
     buildTypes {

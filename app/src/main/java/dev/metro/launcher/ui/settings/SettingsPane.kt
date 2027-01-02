@@ -315,6 +315,7 @@ fun SettingsPane(
                     "Metro's bar floats over apps, because only the system's own taskbar can make apps leave room. " +
                         "Auto-hide folds it into a small start button. Hold start to shrink the bar to just that button.",
                 )
+                Toggle("hide in full screen games and videos", settings.hideInFullScreen) { v -> onChange { it.copy(hideInFullScreen = v) } }
                 Toggle("apps leave room for the bar (uses Shizuku)", settings.reserveTaskbarSpace) { v ->
                     onChange {
                         it.copy(

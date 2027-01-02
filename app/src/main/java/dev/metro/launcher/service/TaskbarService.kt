@@ -96,6 +96,9 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     /** The app in front has hidden the status bar: a game or video playing full screen. */
     private var fullScreenInFront = false
     private var fullScreenProbe: android.view.View? = null
+    /** Whether the probe has shown it can tell: it has seen the status bar showing, and never "hidden" over Metro's home. */
+    private var fullScreenTrusted = false
+    private var fullScreenDistrusted = false
     private var strip: SwipeStrip? = null
 
     private var switcher: ComponentDialog? = null
@@ -288,9 +291,21 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         runCatching {
             val v = android.view.View(this)
             v.setOnApplyWindowInsetsListener { _, insets ->
-                val full = !insets.isVisible(android.view.WindowInsets.Type.statusBars())
+                val type = android.view.WindowInsets.Type.statusBars()
+                // Only a status bar that exists and is hidden counts; with no answer, the bar stays.
+                val exists = insets.getInsetsIgnoringVisibility(type).top > 0
+                val visible = insets.isVisible(type)
+                if (exists && visible && !fullScreenDistrusted) fullScreenTrusted = true
+                val full = exists && !visible
+                // Metro's home always shows the status bar; a "hidden" there means this phone's answer can't be trusted.
+                if (full && homeInFront) {
+                    fullScreenDistrusted = true
+                    fullScreenTrusted = false
+                }
                 if (full != fullScreenInFront) {
                     fullScreenInFront = full
+                    updateVisibility()
+                } else if (fullScreenDistrusted) {
                     updateVisibility()
                 }
                 insets
@@ -313,7 +328,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     private fun updateVisibility() {
         val settings = LauncherStore.settings.value
         val show = settings.taskbarEnabled && (settings.taskbarOnPhone || isLargeScreen()) &&
-            !switcherInFront && !keyboardOpen && !(fullScreenInFront && !homeInFront)
+            !switcherInFront && !keyboardOpen && !(settings.hideInFullScreen && fullScreenTrusted && fullScreenInFront && !homeInFront)
         homeBarPx.value = if (show && homeInFront) barHeightPx else 0
         val gesture = settings.switcherGesture
         val edge = when (gesture) {

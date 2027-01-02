@@ -169,6 +169,7 @@ object LauncherStore {
         put("swipeUpSwitcher", s.swipeUpSwitcher)
         put("switcherGesture", s.switcherGesture)
         put("reserveTaskbarSpace", s.reserveTaskbarSpace)
+        put("hideInFullScreen", s.hideInFullScreen)
         put("onboarded", s.onboarded)
         put("fluentIcons", s.fluentIcons)
         put("widgetOwnBackground", s.widgetOwnBackground)
@@ -239,6 +240,7 @@ object LauncherStore {
             swipeUpSwitcher = o.optBoolean("swipeUpSwitcher", d.swipeUpSwitcher),
             // Older settings had only the bottom swipe; switched off there means off here too.
             reserveTaskbarSpace = o.optBoolean("reserveTaskbarSpace", d.reserveTaskbarSpace),
+            hideInFullScreen = o.optBoolean("hideInFullScreen", d.hideInFullScreen),
             switcherGesture = o.optInt("switcherGesture", if (o.optBoolean("swipeUpSwitcher", true)) d.switcherGesture else 0),
             onboarded = o.optBoolean("onboarded", d.onboarded),
             fluentIcons = o.optBoolean("fluentIcons", d.fluentIcons),
