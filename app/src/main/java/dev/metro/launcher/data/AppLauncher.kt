@@ -77,7 +77,11 @@ object AppLauncher {
 
     /** Third-party apps can only ask Android to stop an app's background processes; the task itself stays. */
     fun close(context: Context, pkg: String) {
-        context.getSystemService(ActivityManager::class.java)?.killBackgroundProcesses(pkg)
         RecentApps.remove(pkg)
+        val am = context.getSystemService(ActivityManager::class.java)
+        // With the Shizuku helper the app is closed the way recents does it; otherwise only its background process can go.
+        Thread {
+            if (!dev.metro.launcher.shizuku.ShizukuBridge.closeApp(pkg)) am?.killBackgroundProcesses(pkg)
+        }.start()
     }
 }

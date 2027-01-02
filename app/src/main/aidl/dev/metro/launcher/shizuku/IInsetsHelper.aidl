@@ -16,4 +16,10 @@ interface IInsetsHelper {
 
     /** A one-line report for the status line. */
     String status() = 3;
+
+    /** Closes the app the way swiping it away in recents does: removes its tasks. Returns how many. */
+    int closeApp(String pkg) = 4;
+
+    /** A JPEG of the app's last screen (Android's own recents snapshot), at most maxWidth wide, or null. */
+    byte[] preview(String pkg, int maxWidth) = 5;
 }

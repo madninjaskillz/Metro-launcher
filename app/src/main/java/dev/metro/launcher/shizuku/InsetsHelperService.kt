@@ -129,6 +129,66 @@ class InsetsHelperService : IInsetsHelper.Stub {
 
     private fun signature(m: java.lang.reflect.Method) = m.parameterTypes.joinToString(", ", "${m.name}(", ")") { it.simpleName }
 
+    // ---- Task switcher: closing apps and their last screen ----
+
+    private fun atm(): Any = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+
+    /** Android's recent tasks whose app is [pkg], newest first. */
+    private fun taskIdsFor(pkg: String): List<Int> {
+        val atm = atm()
+        val m = atm.javaClass.methods.first { it.name == "getRecentTasks" }
+        val user = android.os.Process.myUid() / 100000
+        val slice = m.invoke(atm, 50, 0x0002, user)!!
+        @Suppress("UNCHECKED_CAST")
+        val list = slice.javaClass.getMethod("getList").invoke(slice) as List<Any>
+        return list.filter { info ->
+            listOf("baseActivity", "topActivity", "origActivity", "realActivity").any { f ->
+                (field(info, f) as? android.content.ComponentName)?.packageName == pkg
+            } || (field(info, "baseIntent") as? android.content.Intent)?.component?.packageName == pkg
+        }.mapNotNull { (field(it, "taskId") as? Int) ?: (field(it, "persistentId") as? Int) }
+    }
+
+    override fun closeApp(pkg: String): Int = try {
+        val atm = atm()
+        val remove = atm.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType)
+        var n = 0
+        for (id in taskIdsFor(pkg)) if (remove.invoke(atm, id) == true) n++
+        error = null
+        n
+    } catch (t: Throwable) {
+        error = "close: ${t.javaClass.simpleName}: ${t.message}"
+        -1
+    }
+
+    override fun preview(pkg: String, maxWidth: Int): ByteArray? = try {
+        val atm = atm()
+        val id = taskIdsFor(pkg).firstOrNull()
+        if (id == null) null else {
+            val get = atm.javaClass.methods.first { it.name == "getTaskSnapshot" }
+            val snapshot = get.invoke(atm, *Array<Any?>(get.parameterCount) { i -> if (i == 0) id else false })
+            snapshot?.let { toJpeg(it, maxWidth) }
+        }
+    } catch (t: Throwable) {
+        error = "preview: ${t.javaClass.simpleName}: ${t.message}"
+        null
+    }
+
+    private fun toJpeg(snapshot: Any, maxWidth: Int): ByteArray? {
+        val buffer = snapshot.javaClass.getMethod("getHardwareBuffer").invoke(snapshot) as? android.hardware.HardwareBuffer ?: return null
+        val space = runCatching { snapshot.javaClass.getMethod("getColorSpace").invoke(snapshot) as android.graphics.ColorSpace? }.getOrNull()
+        val hw = android.graphics.Bitmap.wrapHardwareBuffer(buffer, space) ?: return null
+        val soft = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        hw.recycle()
+        buffer.close()
+        val scaled = if (soft.width > maxWidth) {
+            android.graphics.Bitmap.createScaledBitmap(soft, maxWidth, soft.height * maxWidth / soft.width, true).also { soft.recycle() }
+        } else soft
+        val out = java.io.ByteArrayOutputStream()
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, out)
+        scaled.recycle()
+        return out.toByteArray()
+    }
+
     private fun tokenKey(token: Any): Any = runCatching { token.javaClass.getMethod("asBinder").invoke(token) }.getOrNull() ?: token
 
     private fun activityType(info: Any): Int =

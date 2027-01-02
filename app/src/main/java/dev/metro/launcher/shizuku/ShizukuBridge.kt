@@ -150,6 +150,17 @@ object ShizukuBridge {
         }.start()
     }
 
+    /** Closes [pkg] for real (removes its tasks, as recents does). False if the helper can't. Call off the main thread. */
+    fun closeApp(pkg: String): Boolean = runCatching { (helper?.closeApp(pkg) ?: -1) >= 0 }.getOrDefault(false)
+
+    /** The app's last screen from Android's recents, or null. Call off the main thread. */
+    fun preview(pkg: String, maxWidth: Int): android.graphics.Bitmap? = runCatching {
+        helper?.preview(pkg, maxWidth)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+    }.getOrNull()
+
+    /** Whether the helper is connected, so switcher extras can be offered. */
+    fun helperReady() = helper != null
+
     /** Gives the space back and stops the helper. */
     fun stop(context: Context) {
         wanted = android.graphics.Rect()

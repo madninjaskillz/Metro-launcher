@@ -1,5 +1,7 @@
 package dev.metro.launcher.ui.system
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Home
@@ -295,6 +297,23 @@ private fun TaskbarApp(
         contentAlignment = Alignment.Center,
     ) {
         AppGlyph(app, (iconSize * 0.8f).dp)
+        // Unread count from the app's notifications, in the corner like Windows' taskbar badges.
+        val unread = dev.metro.launcher.data.LiveTileHub.data.collectAsState().value[app.packageName]?.count ?: 0
+        if (unread > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .background(palette.accent)
+                    .padding(horizontal = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (unread > 99) "99+" else unread.toString(),
+                    color = Color.White,
+                    style = MetroType.body.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                )
+            }
+        }
         if (active) {
             Box(
                 Modifier.align(Alignment.BottomCenter).width(18.dp).height(3.dp)

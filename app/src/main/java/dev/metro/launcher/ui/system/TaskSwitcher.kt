@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -270,8 +271,18 @@ private fun CardFace(app: AppEntry, width: Dp) {
     val live by LiveTileHub.data.collectAsState()
     val track = tracks[app.packageName]
     val items = live[app.packageName]?.items.orEmpty()
+    // Android's own snapshot of the app's last screen, when the Shizuku helper can fetch it.
+    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { width.roundToPx() }
+    val shot by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app.packageName) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            dev.metro.launcher.shizuku.ShizukuBridge.preview(app.packageName, widthPx.coerceIn(200, 720))
+        }?.asImageBitmap()
+    }
     Box(Modifier.fillMaxSize().background(palette.tileColor(base))) {
         when {
+            shot != null -> {
+                Image(shot!!, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+            }
             track != null -> {
                 track.art?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))

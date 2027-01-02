@@ -183,6 +183,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     override fun onServiceConnected() {
         super.onServiceConnected()
         connected.value = true
+        // The Shizuku helper also closes apps properly and gives the switcher real previews.
+        runCatching { dev.metro.launcher.shizuku.ShizukuBridge.refresh(this) }
         LauncherStore.init(this)
         RecentApps.init(this)
         AppCatalog.start(this)

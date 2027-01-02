@@ -303,7 +303,8 @@ fun SettingsPane(
             Caption(
                 "Android keeps the very bottom edge for home and its own recents, so Metro's switcher " +
                     "uses a slim handle on the side edge, a little below the middle. Swipe in from it. Elsewhere on that " +
-                    "edge, back works as usual. Needs the taskbar's accessibility permission.",
+                    "edge, back works as usual. Needs the taskbar's accessibility permission. " +
+                    "With Shizuku running and allowed, cards show each app's last screen and closing an app really ends it.",
             )
 
             Section("taskbar")
