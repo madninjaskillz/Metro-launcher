@@ -173,6 +173,8 @@ class InsetsHelperService : IInsetsHelper.Stub {
                 return@apply
             }
             var shot: Any? = callByType(atm, "getTaskSnapshot", id)
+            // Then the small copy Android keeps on disk.
+            if (shot == null || bufferOf(shot) == null) shot = callByType(atm, "getTaskSnapshot", id, lowRes = true)
             // Not in the cache yet (a freshly opened app): ask Android to take one.
             if (shot == null || bufferOf(shot) == null) shot = callByType(atm, "takeTaskSnapshot", id)
             val buffer = shot?.let { bufferOf(it) }
@@ -192,13 +194,13 @@ class InsetsHelperService : IInsetsHelper.Stub {
         runCatching { shot.javaClass.getMethod("getHardwareBuffer").invoke(shot) as android.hardware.HardwareBuffer? }.getOrNull()
 
     /** Calls [name] with the task id first and harmless defaults (false, 0) for whatever else this Android asks for. */
-    private fun callByType(target: Any, name: String, id: Int): Any? {
+    private fun callByType(target: Any, name: String, id: Int, lowRes: Boolean = false): Any? {
         val m = target.javaClass.methods.filter { it.name == name }.minByOrNull { it.parameterCount } ?: return null
         var first = true
         val a = Array<Any?>(m.parameterCount) { i ->
             when (m.parameterTypes[i]) {
                 Int::class.javaPrimitiveType -> if (first) { first = false; id } else 0
-                Boolean::class.javaPrimitiveType -> false
+                Boolean::class.javaPrimitiveType -> lowRes
                 else -> null
             }
         }

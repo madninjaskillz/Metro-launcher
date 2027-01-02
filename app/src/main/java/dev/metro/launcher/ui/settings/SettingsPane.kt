@@ -566,8 +566,8 @@ private fun ShizukuStatus() {
             })
         ShizukuState.NeedsPermission -> "Shizuku is running. Allow Metro to use it." to ("allow" to { dev.metro.launcher.shizuku.ShizukuBridge.requestPermission() })
         ShizukuState.Starting -> "Starting the helper…" to null
-        ShizukuState.Ready -> "Helper running. Apps should stop above the bar while it shows. Auto-hide is off, since a bar that comes and goes would make apps jump. " +
-            "\"test it\" reserves a big strip for 4 seconds: this screen should lift up." to
+        ShizukuState.Ready -> "Helper running. With \"apps leave room\" on, apps stop above the bar while it shows. " +
+            "\"test it\" reserves a big strip for 15 seconds: switch to another app to see it lift (Metro's own screens don't move)." to
             ("test it" to { dev.metro.launcher.shizuku.ShizukuBridge.test((context.resources.displayMetrics.density * 120).toInt()) })
         ShizukuState.Failed -> "Your phone refused: ${error ?: "unknown reason"}. Tell Claude this message." to ("try again" to { dev.metro.launcher.shizuku.ShizukuBridge.refresh(context) })
     }
@@ -585,7 +585,8 @@ private fun ShizukuStatus() {
             dev.metro.launcher.BuildConfig.VERSION_CODE -> "helper up to date"
             else -> "an older helper is running (build $v), restart Shizuku"
         }
-        switcher = "switcher: $ver · ${dev.metro.launcher.shizuku.ShizukuBridge.switcherReport}"
+        switcher = "switcher: $ver · ${dev.metro.launcher.shizuku.ShizukuBridge.switcherReport} · " +
+            "Metro's own pictures: ${dev.metro.launcher.service.AppPreviews.shots.size} (${dev.metro.launcher.service.AppPreviews.lastReport})"
     }
     androidx.compose.runtime.LaunchedEffect(state) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { refreshSwitcher() } }
     if (state == ShizukuState.Ready) {
@@ -595,9 +596,18 @@ private fun ShizukuStatus() {
             color = palette.accent,
             modifier = Modifier.clickable {
                 Thread {
-                    val pkg = dev.metro.launcher.data.RecentApps.packages.value.firstOrNull { it != context.packageName }
-                    if (pkg == null) dev.metro.launcher.shizuku.ShizukuBridge.switcherReport = "preview: no recent app to try"
-                    else dev.metro.launcher.shizuku.ShizukuBridge.preview(pkg)
+                    val pkgs = dev.metro.launcher.data.RecentApps.packages.value.filter { it != context.packageName }.take(8)
+                    if (pkgs.isEmpty()) dev.metro.launcher.shizuku.ShizukuBridge.switcherReport = "preview: no recent app to try"
+                    else {
+                        val errors = mutableListOf<String>()
+                        val ok = pkgs.count { p ->
+                            (dev.metro.launcher.shizuku.ShizukuBridge.preview(p) != null).also { got ->
+                                if (!got) errors += dev.metro.launcher.shizuku.ShizukuBridge.switcherReport.removePrefix("preview: ")
+                            }
+                        }
+                        dev.metro.launcher.shizuku.ShizukuBridge.switcherReport =
+                            "Android snapshots: $ok of ${pkgs.size}" + (errors.distinct().takeIf { it.isNotEmpty() }?.let { " (${it.take(3).joinToString("; ")})" } ?: "")
+                    }
                     refreshSwitcher()
                 }.start()
             }.padding(vertical = 6.dp),

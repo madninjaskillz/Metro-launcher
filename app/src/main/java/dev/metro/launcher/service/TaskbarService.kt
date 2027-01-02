@@ -1,5 +1,6 @@
 package dev.metro.launcher.service
 
+import androidx.compose.ui.graphics.asImageBitmap
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
@@ -79,6 +80,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
 
         /** How tall the bar is while it shows over Metro's home screen (px), so the home screen keeps clear of it. */
         val homeBarPx = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+        private val CAPTURE_TOKEN = Any()
     }
 
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -110,6 +113,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
      * An overlay is invisible to the system's window layout, so nothing can be split.
      */
     private fun openSwitcher() {
+        // The app in front is still showing: take its picture first, so its card is current.
+        RecentApps.foreground.value?.let { captureNow(it) }
         collapseBar()
         closeStartMenu()
         if (switcher != null) return
@@ -248,6 +253,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             if (!homeInFront && AppCatalog.byPackage(pkg) != null) {
                 if (RecentApps.foreground.value != pkg) collapseBar()
                 RecentApps.noteForeground(pkg)
+                scheduleCapture(pkg)
             }
         }
         updateVisibility()
@@ -275,6 +281,59 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         super.onConfigurationChanged(newConfig)
         // Folding or unfolding: the cover screen is a phone and gets no taskbar.
         updateVisibility()
+    }
+
+    // ---- Switcher previews: a picture of each app as it was last seen ----
+
+    private val captureHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastCaptureAt = 0L
+
+    /** Once an app has settled in front, take its picture. Taken again each time it returns. */
+    private fun scheduleCapture(pkg: String) {
+        captureHandler.removeCallbacksAndMessages(CAPTURE_TOKEN)
+        captureHandler.postAtTime({ if (RecentApps.foreground.value == pkg && !homeInFront) captureNow(pkg) }, CAPTURE_TOKEN, android.os.SystemClock.uptimeMillis() + 1500)
+    }
+
+    private fun captureNow(pkg: String) {
+        if (Build.VERSION.SDK_INT < 34) return
+        // Android allows about one screenshot a second.
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastCaptureAt < 1100) return
+        val window = runCatching {
+            windows.firstOrNull { w ->
+                w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    (w.isFocused || w.isActive) && w.root?.packageName?.toString() == pkg
+            }
+        }.getOrNull() ?: run {
+            AppPreviews.lastReport = "no window found for $pkg"
+            return
+        }
+        lastCaptureAt = now
+        val widthPx = (resources.displayMetrics.widthPixels / 2).coerceIn(360, 720)
+        runCatching {
+            takeScreenshotOfWindow(
+                window.id,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val hw = android.graphics.Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                        result.hardwareBuffer.close()
+                        if (hw == null) return
+                        val h = hw.height * widthPx / hw.width
+                        val small = android.graphics.Bitmap.createScaledBitmap(hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false), widthPx, h, true)
+                        hw.recycle()
+                        AppPreviews.shots[pkg] = small.asImageBitmap()
+                        AppPreviews.lastReport = "captured $pkg (${small.width}×${small.height})"
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        // A window that blocks screenshots stays without a picture, and any old one goes.
+                        if (errorCode == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) AppPreviews.shots.remove(pkg)
+                        AppPreviews.lastReport = "capture of $pkg refused (code $errorCode)"
+                    }
+                },
+            )
+        }.onFailure { AppPreviews.lastReport = "capture failed: ${it.javaClass.simpleName}: ${it.message}" }
     }
 
     private fun isLargeScreen(): Boolean {

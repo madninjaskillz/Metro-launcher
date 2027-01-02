@@ -273,6 +273,8 @@ private fun CardFace(app: AppEntry, width: Dp) {
     val items = live[app.packageName]?.items.orEmpty()
     // Android's own snapshot of the app's last screen, when the Shizuku helper can fetch it.
     val shot by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app.packageName) {
+        // Metro's own picture from when the app was last in front, else Android's recents snapshot.
+        dev.metro.launcher.service.AppPreviews.shots[app.packageName]?.let { value = it; return@produceState }
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             dev.metro.launcher.shizuku.ShizukuBridge.preview(app.packageName)
         }?.asImageBitmap()
