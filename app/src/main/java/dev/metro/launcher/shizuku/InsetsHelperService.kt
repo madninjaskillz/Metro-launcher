@@ -160,33 +160,49 @@ class InsetsHelperService : IInsetsHelper.Stub {
         -1
     }
 
-    override fun preview(pkg: String, maxWidth: Int): ByteArray? = try {
-        val atm = atm()
-        val id = taskIdsFor(pkg).firstOrNull()
-        if (id == null) null else {
-            val get = atm.javaClass.methods.first { it.name == "getTaskSnapshot" }
-            val snapshot = get.invoke(atm, *Array<Any?>(get.parameterCount) { i -> if (i == 0) id else false })
-            snapshot?.let { toJpeg(it, maxWidth) }
+    override fun preview(pkg: String, maxWidth: Int): ByteArray? = null
+
+    override fun version(): Int = dev.metro.launcher.BuildConfig.VERSION_CODE
+
+    override fun snapshot(pkg: String): android.os.Bundle = android.os.Bundle().apply {
+        try {
+            val atm = atm()
+            val ids = taskIdsFor(pkg)
+            val id = ids.firstOrNull() ?: run {
+                putString("error", "no recent task for $pkg")
+                return@apply
+            }
+            var shot: Any? = callByType(atm, "getTaskSnapshot", id)
+            // Not in the cache yet (a freshly opened app): ask Android to take one.
+            if (shot == null || bufferOf(shot) == null) shot = callByType(atm, "takeTaskSnapshot", id)
+            val buffer = shot?.let { bufferOf(it) }
+            if (buffer == null) putString("error", "no snapshot for task $id") else {
+                putParcelable("buffer", buffer)
+                putString("space", runCatching {
+                    (shot!!.javaClass.getMethod("getColorSpace").invoke(shot) as android.graphics.ColorSpace?)?.name
+                }.getOrNull())
+            }
+        } catch (t: Throwable) {
+            val root = generateSequence(t) { it.cause }.last()
+            putString("error", "${root.javaClass.simpleName}: ${root.message}")
         }
-    } catch (t: Throwable) {
-        error = "preview: ${t.javaClass.simpleName}: ${t.message}"
-        null
     }
 
-    private fun toJpeg(snapshot: Any, maxWidth: Int): ByteArray? {
-        val buffer = snapshot.javaClass.getMethod("getHardwareBuffer").invoke(snapshot) as? android.hardware.HardwareBuffer ?: return null
-        val space = runCatching { snapshot.javaClass.getMethod("getColorSpace").invoke(snapshot) as android.graphics.ColorSpace? }.getOrNull()
-        val hw = android.graphics.Bitmap.wrapHardwareBuffer(buffer, space) ?: return null
-        val soft = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
-        hw.recycle()
-        buffer.close()
-        val scaled = if (soft.width > maxWidth) {
-            android.graphics.Bitmap.createScaledBitmap(soft, maxWidth, soft.height * maxWidth / soft.width, true).also { soft.recycle() }
-        } else soft
-        val out = java.io.ByteArrayOutputStream()
-        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, out)
-        scaled.recycle()
-        return out.toByteArray()
+    private fun bufferOf(shot: Any) =
+        runCatching { shot.javaClass.getMethod("getHardwareBuffer").invoke(shot) as android.hardware.HardwareBuffer? }.getOrNull()
+
+    /** Calls [name] with the task id first and harmless defaults (false, 0) for whatever else this Android asks for. */
+    private fun callByType(target: Any, name: String, id: Int): Any? {
+        val m = target.javaClass.methods.filter { it.name == name }.minByOrNull { it.parameterCount } ?: return null
+        var first = true
+        val a = Array<Any?>(m.parameterCount) { i ->
+            when (m.parameterTypes[i]) {
+                Int::class.javaPrimitiveType -> if (first) { first = false; id } else 0
+                Boolean::class.javaPrimitiveType -> false
+                else -> null
+            }
+        }
+        return m.invoke(target, *a)
     }
 
     private fun tokenKey(token: Any): Any = runCatching { token.javaClass.getMethod("asBinder").invoke(token) }.getOrNull() ?: token

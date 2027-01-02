@@ -151,12 +151,48 @@ object ShizukuBridge {
     }
 
     /** Closes [pkg] for real (removes its tasks, as recents does). False if the helper can't. Call off the main thread. */
-    fun closeApp(pkg: String): Boolean = runCatching { (helper?.closeApp(pkg) ?: -1) >= 0 }.getOrDefault(false)
+    fun closeApp(pkg: String): Boolean {
+        val h = helper ?: run { switcherReport = "close: helper not running"; return false }
+        val n = runCatching { h.closeApp(pkg) }.getOrDefault(-2)
+        switcherReport = when {
+            n > 0 -> "close: ended $n task(s) of $pkg"
+            n == 0 -> "close: no task found for $pkg"
+            else -> "close: ${runCatching { h.lastError() }.getOrNull() ?: "helper stopped"}"
+        }
+        return n > 0
+    }
+
+    /** Last result of a switcher request, shown in settings. */
+    @Volatile var switcherReport: String = "not used yet"
 
     /** The app's last screen from Android's recents, or null. Call off the main thread. */
-    fun preview(pkg: String, maxWidth: Int): android.graphics.Bitmap? = runCatching {
-        helper?.preview(pkg, maxWidth)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
-    }.getOrNull()
+    fun preview(pkg: String): android.graphics.Bitmap? {
+        val h = helper ?: run { switcherReport = "preview: helper not running"; return null }
+        return try {
+            val b = h.snapshot(pkg)
+            b.classLoader = android.hardware.HardwareBuffer::class.java.classLoader
+            @Suppress("DEPRECATION")
+            val buffer = b.getParcelable<android.hardware.HardwareBuffer>("buffer")
+            if (buffer == null) {
+                switcherReport = "preview: ${b.getString("error") ?: "nothing returned (old helper? restart Shizuku)"}"
+                null
+            } else {
+                val space = b.getString("space")?.let { n ->
+                    android.graphics.ColorSpace.Named.entries.firstOrNull { it.name == n }?.let { android.graphics.ColorSpace.get(it) }
+                }
+                val bmp = android.graphics.Bitmap.wrapHardwareBuffer(buffer, space)
+                buffer.close()
+                switcherReport = if (bmp != null) "preview: ok (${bmp.width}×${bmp.height})" else "preview: couldn't read the buffer"
+                bmp
+            }
+        } catch (t: Throwable) {
+            switcherReport = "preview: ${t.javaClass.simpleName}: ${t.message}"
+            null
+        }
+    }
+
+    /** Checks the running helper is this build's. */
+    fun helperVersion(): Int = runCatching { helper?.version() ?: -1 }.getOrDefault(-1)
 
     /** Whether the helper is connected, so switcher extras can be offered. */
     fun helperReady() = helper != null

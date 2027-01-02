@@ -325,7 +325,7 @@ fun SettingsPane(
                         )
                     }
                 }
-                if (settings.reserveTaskbarSpace) ShizukuStatus()
+                ShizukuStatus()
                 Toggle("also on small screens", settings.taskbarOnPhone) { v -> onChange { it.copy(taskbarOnPhone = v) } }
                 Toggle("glass effect", settings.taskbarGlass) { v -> onChange { it.copy(taskbarGlass = v) } }
                 if (settings.taskbarGlass) {
@@ -576,6 +576,34 @@ private fun ShizukuStatus() {
         Text(label, style = MetroType.body, color = palette.accent, modifier = Modifier.clickable { run() }.padding(vertical = 6.dp))
     }
     if (detail.isNotEmpty()) Text(detail, style = MetroType.caption, color = palette.subtle, modifier = Modifier.padding(top = 2.dp))
+    // Switcher extras through the same helper: previews and closing apps properly.
+    var switcher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    fun refreshSwitcher() {
+        val v = dev.metro.launcher.shizuku.ShizukuBridge.helperVersion()
+        val ver = when (v) {
+            -1 -> "helper not running"
+            dev.metro.launcher.BuildConfig.VERSION_CODE -> "helper up to date"
+            else -> "an older helper is running (build $v), restart Shizuku"
+        }
+        switcher = "switcher: $ver · ${dev.metro.launcher.shizuku.ShizukuBridge.switcherReport}"
+    }
+    androidx.compose.runtime.LaunchedEffect(state) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { refreshSwitcher() } }
+    if (state == ShizukuState.Ready) {
+        Text(
+            "test switcher preview",
+            style = MetroType.body,
+            color = palette.accent,
+            modifier = Modifier.clickable {
+                Thread {
+                    val pkg = dev.metro.launcher.data.RecentApps.packages.value.firstOrNull { it != context.packageName }
+                    if (pkg == null) dev.metro.launcher.shizuku.ShizukuBridge.switcherReport = "preview: no recent app to try"
+                    else dev.metro.launcher.shizuku.ShizukuBridge.preview(pkg)
+                    refreshSwitcher()
+                }.start()
+            }.padding(vertical = 6.dp),
+        )
+    }
+    if (switcher.isNotEmpty()) Text(switcher, style = MetroType.caption, color = palette.subtle, modifier = Modifier.padding(top = 2.dp))
 }
 
 private typealias ShizukuState = dev.metro.launcher.shizuku.ShizukuBridge.State

@@ -272,10 +272,9 @@ private fun CardFace(app: AppEntry, width: Dp) {
     val track = tracks[app.packageName]
     val items = live[app.packageName]?.items.orEmpty()
     // Android's own snapshot of the app's last screen, when the Shizuku helper can fetch it.
-    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { width.roundToPx() }
     val shot by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app.packageName) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            dev.metro.launcher.shizuku.ShizukuBridge.preview(app.packageName, widthPx.coerceIn(200, 720))
+            dev.metro.launcher.shizuku.ShizukuBridge.preview(app.packageName)
         }?.asImageBitmap()
     }
     Box(Modifier.fillMaxSize().background(palette.tileColor(base))) {

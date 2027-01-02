@@ -1,5 +1,7 @@
 package dev.metro.launcher.shizuku;
 
+import android.os.Bundle;
+
 /** Talks to Metro's helper, which runs with shell rights through Shizuku. */
 interface IInsetsHelper {
     /** Shizuku's own code for "stop the service". */
@@ -20,6 +22,15 @@ interface IInsetsHelper {
     /** Closes the app the way swiping it away in recents does: removes its tasks. Returns how many. */
     int closeApp(String pkg) = 4;
 
-    /** A JPEG of the app's last screen (Android's own recents snapshot), at most maxWidth wide, or null. */
+    /** Retired: a JPEG preview. Kept so the numbers stay put. */
     byte[] preview(String pkg, int maxWidth) = 5;
+
+    /** The helper's build, so Metro can tell when an old one is still running. */
+    int version() = 6;
+
+    /**
+     * The app's last screen from Android's recents, as the snapshot's own graphics buffer
+     * ("buffer", a HardwareBuffer), or "error" with the reason.
+     */
+    Bundle snapshot(String pkg) = 7;
 }
