@@ -93,6 +93,9 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
     private var homeInFront = true
     private var switcherInFront = false
     private var keyboardOpen = false
+    /** The app in front has hidden the status bar: a game or video playing full screen. */
+    private var fullScreenInFront = false
+    private var fullScreenProbe: android.view.View? = null
     private var strip: SwipeStrip? = null
 
     private var switcher: ComponentDialog? = null
@@ -182,6 +185,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         AppCatalog.start(this)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         strip = SwipeStrip(this) { openSwitcher() }
+        addFullScreenProbe()
         addBar()
         scope.launch {
             combine(LauncherStore.settings, AppCatalog.apps) { s, _ -> s }.collect {
@@ -275,10 +279,41 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         return minOf(bounds.width(), bounds.height()) / density >= 600f
     }
 
+    /**
+     * A tiny invisible window that only listens: Android tells every window whether the status
+     * bar is showing, and an app hides it when it goes full screen. The bar then steps aside and
+     * gives its space back, and returns when the status bar does.
+     */
+    private fun addFullScreenProbe() {
+        runCatching {
+            val v = android.view.View(this)
+            v.setOnApplyWindowInsetsListener { _, insets ->
+                val full = !insets.isVisible(android.view.WindowInsets.Type.statusBars())
+                if (full != fullScreenInFront) {
+                    fullScreenInFront = full
+                    updateVisibility()
+                }
+                insets
+            }
+            val lp = WindowManager.LayoutParams(
+                1, 1,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.TRANSPARENT,
+            ).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                fitInsetsTypes = 0
+            }
+            getSystemService(WindowManager::class.java).addView(v, lp)
+            fullScreenProbe = v
+        }.onFailure { android.util.Log.w("Metro", "full screen probe failed", it) }
+    }
+
     private fun updateVisibility() {
         val settings = LauncherStore.settings.value
         val show = settings.taskbarEnabled && (settings.taskbarOnPhone || isLargeScreen()) &&
-            !switcherInFront && !keyboardOpen
+            !switcherInFront && !keyboardOpen && !(fullScreenInFront && !homeInFront)
         homeBarPx.value = if (show && homeInFront) barHeightPx else 0
         val gesture = settings.switcherGesture
         val edge = when (gesture) {
@@ -338,7 +373,7 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
             !st.reserveTaskbarSpace -> "setting off"
             st.taskbarCollapsed -> "bar is folded to the start button (hold start to unfold it)"
             st.taskbarAutoHide -> "auto-hide is on"
-            !show -> "bar hidden here (home, keyboard or switcher)"
+            !show -> "bar hidden here (keyboard, switcher or a full screen app)"
             barHeightPx <= 0 -> "bar not measured yet"
             else -> "bar ${barHeightPx}px + nav ${realNavPx}px"
         }
@@ -787,6 +822,8 @@ class TaskbarService : AccessibilityService(), LifecycleOwner, SavedStateRegistr
         dev.metro.launcher.shizuku.ShizukuBridge.reserve(android.graphics.Rect(), 0)
         strip?.detach()
         strip = null
+        fullScreenProbe?.let { v -> runCatching { getSystemService(WindowManager::class.java).removeView(v) } }
+        fullScreenProbe = null
         runCatching { dialog?.dismiss() }
         dialog = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
